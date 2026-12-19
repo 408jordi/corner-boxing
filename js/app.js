@@ -2,7 +2,7 @@
 import { CATEGORIES, CATEGORY_BY_ID, PRESETS, INTENSITIES, LEVELS, ROUND_END_LINES } from './data.js';
 import { generateWorkout, itemTokens, parseComboList } from './generator.js';
 import { clipKeys, clipsReady, saveClip, deleteClip, canChain } from './clips.js';
-import { videoFor, keyFor, parseVideoLink, fromStored, mountClip, watchUrl, searchUrl, tiktokSearchUrl } from './videos.js';
+import { VIDEOS, videoFor, keyFor, parseVideoLink, fromStored, mountClip, watchUrl, searchUrl, tiktokSearchUrl } from './videos.js';
 import { Engine } from './engine.js';
 import { Sound, Voice, WakeLock } from './audio.js';
 import { store, computeStats, DEFAULT_SETTINGS, startOfWeek } from './storage.js';
@@ -241,6 +241,14 @@ function resolveVideo(tokens) {
   if (custom[k]?.startsWith('local:')) return fromStored(custom[k]);
   // AI move clips chained into the exact combo, ahead of links and YouTube
   if (canChain(tokens)) return { src: 'chain', tokens, id: `chain:${tokens.join('-')}`, title: tokens.length > 1 ? `Combo: ${tokens.map((t) => t.replace(/^p/, '').replace(/^d:/, '')).join('-')}` : 'Move', short: true, custom: true };
+  // A combo clip for the start (e.g. the 1-2) followed by single-move clips for the rest (e.g. your hook)
+  if (tokens.length > 2 && tokens.every((t) => /^p[1-6]b?$/.test(t))) {
+    for (let n = tokens.length - 1; n >= 2; n--) {
+      const pk = keyFor(tokens.slice(0, n)); const rest = tokens.slice(n);
+      const head = clipKeys.has(pk) ? `own:${pk}` : VIDEOS[pk]?.src === 'file' ? `file:${VIDEOS[pk].id}` : null;
+      if (head && canChain(rest)) return { src: 'chain', tokens: [head, ...rest], id: `chain:${head}-${rest.join('-')}`, title: `Combo: ${tokens.map((t) => t.replace(/^p/, '')).join('-')}`, short: true, custom: true };
+    }
+  }
   const v = custom[k] ? fromStored(custom[k]) : videoFor(tokens, custom);
   if (v && !v.custom && v.src !== 'file' && !state.settings.ytClips) return null;
   return v;
@@ -872,7 +880,7 @@ function renderSettings(v) {
       <button class="btn btn-block btn-ghost btn-danger" id="d-clear" style="margin-top:10px">Clear history</button>
       <button class="btn btn-block btn-ghost" id="d-reset" style="margin-top:4px">Reset settings</button>
     </div>
-    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.7<br>Works offline once installed.</p>
+    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.8<br>Works offline once installed.</p>
   `;
   // voices
   const sel = $('#s-voice');
