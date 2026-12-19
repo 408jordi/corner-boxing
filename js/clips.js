@@ -66,6 +66,11 @@ export function canChain(tokens) {
   return !!tokens?.length && tokens.every(hasMove);
 }
 async function moveSource(t) {
+  if (t.startsWith('file:')) return { url: t.slice(5), start: 0, end: 0 };
+  if (t.startsWith('own:')) {
+    const rec = await getClip(t.slice(4));
+    if (rec) return { url: URL.createObjectURL(rec.blob), start: rec.start || 0, end: rec.end || 0, own: true };
+  }
   for (const k of [t, base(t)]) {
     if (clipKeys.has(k)) {
       const rec = await getClip(k);
