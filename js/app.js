@@ -1,7 +1,7 @@
 // Corner — boxing coach PWA. UI layer.
 import { CATEGORIES, CATEGORY_BY_ID, PRESETS, INTENSITIES, LEVELS, ROUND_END_LINES } from './data.js';
 import { generateWorkout, itemTokens, parseComboList } from './generator.js';
-import { clipKeys, clipsReady, saveClip, deleteClip } from './clips.js';
+import { clipKeys, clipsReady, saveClip, deleteClip, canChain } from './clips.js';
 import { videoFor, keyFor, parseVideoLink, fromStored, mountClip, watchUrl, searchUrl, tiktokSearchUrl } from './videos.js';
 import { Engine } from './engine.js';
 import { Sound, Voice, WakeLock } from './audio.js';
@@ -238,6 +238,9 @@ function resolveVideo(tokens) {
   if (!tokens?.length) return null;
   const custom = customMap();
   const k = keyFor(tokens);
+  if (custom[k]?.startsWith('local:')) return fromStored(custom[k]);
+  // AI move clips chained into the exact combo, ahead of links and YouTube
+  if (canChain(tokens)) return { src: 'chain', tokens, id: `chain:${tokens.join('-')}`, title: tokens.length > 1 ? `Combo: ${tokens.map((t) => t.replace(/^p/, '').replace(/^d:/, '')).join('-')}` : 'Move', short: true, custom: true };
   const v = custom[k] ? fromStored(custom[k]) : videoFor(tokens, custom);
   if (v && !v.custom && !state.settings.ytClips) return null;
   return v;
@@ -738,7 +741,7 @@ async function renderTechnique(v) {
     $('#tq-player').classList.toggle('tall', !!vid?.short);
     tq.stopClip?.(); tq.stopClip = null;
     if (vid) { const box = document.createElement('div'); box.className = 'clip'; $('#tq-player').innerHTML = ''; $('#tq-player').appendChild(box); tq.stopClip = mountClip(box, vid, { title: esc(vid.title) }); }
-    else $('#tq-player').innerHTML = `<div class="stage-msg">No clip for this one yet.<br>Tap "Add my clip" to record one or pick it from your camera roll.</div>`;
+    else $('#tq-player').innerHTML = `<div class="stage-msg">No clip for this one yet.<br>Tap "Add my clip" to record it. Tip: add clips for the single punches and defence moves, and every combo plays them back to back.</div>`;
     const hasClip = clipKeys.has(key);
     const hasLink = !!(state.settings.customVideos || {})[key];
     $('#tq-links').innerHTML = `
@@ -869,7 +872,7 @@ function renderSettings(v) {
       <button class="btn btn-block btn-ghost btn-danger" id="d-clear" style="margin-top:10px">Clear history</button>
       <button class="btn btn-block btn-ghost" id="d-reset" style="margin-top:4px">Reset settings</button>
     </div>
-    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.5<br>Works offline once installed.</p>
+    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.6<br>Works offline once installed.</p>
   `;
   // voices
   const sel = $('#s-voice');

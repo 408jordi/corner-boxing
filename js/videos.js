@@ -1,4 +1,4 @@
-import { playClip } from './clips.js';
+import { playClip, playChain } from './clips.js';
 
 // Pro clip library: short vertical clips (YouTube Shorts) of each punch, defence move and combo,
 // played muted, looping, with the player controls hidden. They need internet.
@@ -133,6 +133,7 @@ function loadYT() {
 export function mountClip(el, v, { title = '' } = {}) {
   el.innerHTML = '';
   if (v.src === 'local') return playClip(el, v.id);
+  if (v.src === 'chain') return playChain(el, v.tokens);
   if (v.src === 'tt') {
     el.innerHTML = `<iframe src="${embedUrl(v)}" title="${title}" allow="autoplay; encrypted-media; fullscreen"></iframe>`;
     return () => {};
