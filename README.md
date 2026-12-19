@@ -45,7 +45,7 @@ Fixed routines with timed holds, spoken cues, "switch sides" calls and a heads-u
 
 ## Pro videos
 - The 3D boxer is gone. Technique tab is now a video library: YouTube breakdowns by boxing coaches and fighters for each punch, slips, bob and weave, pivots and the main combos.
-- Same-combo rounds show that round's combo video during the round and during the rest before it (muted, looping; needs internet).
+- During shadow, bag, defense and footwork rounds a pro video plays (muted, looping; needs internet). Same-combo rounds keep that combo's video all round; mixed rounds follow the calls, switching at most every 15 seconds.
 - If a combo has no exact video, the closest one is shown (e.g. 1-2-3 for 1-2-3-4). "More pro videos" opens a YouTube search; "Use my own video" saves any YouTube link for that move or combo.
 - Video list lives in js/videos.js.
 
