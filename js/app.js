@@ -386,26 +386,40 @@ function startWorkout(workout) {
 
   const L = { startedAt: Date.now(), workout, lastCueKey: null, coachTimer: null, saved: null, vidId: null };
   state.live = L;
-  // ----- pro video: shows the round's combo on drill rounds (and during the rest before it) -----
-  function roundVideo(r) {
-    if (!r?.drill) return null;
-    const tokens = itemTokens(r.drill);
-    const custom = state.settings.customVideos || {};
+  // ----- pro video: in every combo mode. Drill rounds keep one video; mixed rounds follow the calls,
+  // switching at most every 15 s so a clip is watchable. Exercise rounds hide it.
+  const custom = () => state.settings.customVideos || {};
+  function tokensVideo(tokens) {
+    if (!tokens?.length) return null;
     const k = keyFor(tokens);
-    return custom[k] ? { id: custom[k], title: 'Your video', custom: true } : videoFor(tokens, custom);
+    return custom()[k] ? { id: custom()[k], title: 'Your video', custom: true } : videoFor(tokens, custom());
   }
-  function updateVideo() {
-    const st = $('#lv-stage'); if (!st || engine.finished) return;
-    const r = engine.round;
-    const v = state.settings.videoCoach ? roundVideo(r) : null;
+  function roundVideo(r) {
+    if (!r || r.kind !== 'combat') return null;
+    if (r.drill) return tokensVideo(itemTokens(r.drill));
+    for (const c of r.cues) { const v = c.act && tokensVideo(c.act); if (v) return v; }
+    return null;
+  }
+  function showVideo(v) {
+    const st = $('#lv-stage'); if (!st) return;
     if (!v) { if (!st.hidden) { st.hidden = true; st.innerHTML = ''; L.vidId = null; live.classList.remove('has-coach'); } return; }
     if (L.vidId === v.id && !st.hidden) return;
-    L.vidId = v.id;
+    L.vidId = v.id; L.vidAt = Date.now();
     st.hidden = false; live.classList.add('has-coach');
     st.innerHTML = navigator.onLine === false
       ? '<span class="stage-msg">Pro videos need an internet connection.</span>'
       : `<iframe src="${embedUrl(v.id, { autoplay: true, mute: true, loop: true })}" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
          <div class="vid-cap">${esc(v.title)}</div>`;
+  }
+  function updateVideo() {
+    if (engine.finished) return;
+    showVideo(state.settings.videoCoach ? roundVideo(engine.round) : null);
+  }
+  function cueVideo(c) {
+    const r = engine.round;
+    if (!state.settings.videoCoach || engine.seg.kind !== 'work' || r.drill || r.kind !== 'combat' || !c.act) return;
+    const v = tokensVideo(c.act);
+    if (v && v.id !== L.vidId && Date.now() - (L.vidAt || 0) > 15000) showVideo(v);
   }
   L.updateVideo = updateVideo;
   const strip = $$('#lv-strip i');
@@ -424,6 +438,7 @@ function startWorkout(workout) {
           // round end line first, then the rest guidance
           voice.speak(`${ROUND_END_LINES[(engine.seg.roundIdx - 1) % ROUND_END_LINES.length]} ${c.say}`);
         } else voice.speak(c.say);
+        cueVideo(c);
         if (['motivation', 'time', 'next'].includes(c.kind)) showCoach(c.text);
         render(true);
       },
@@ -547,7 +562,7 @@ function startWorkout(workout) {
 function openVolumeSheet() {
   const s = state.settings;
   sheet(`<h2>Sound &amp; coach</h2>
-    <div class="toggle-row"><div><div class="t">Pro videos</div><div class="d">Shows a pro breaking down the combo on same-combo rounds</div></div><label class="switch"><input type="checkbox" id="svis" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
+    <div class="toggle-row"><div><div class="t">Pro videos</div><div class="d">Shows a pro breaking down the combos during shadow, bag, defense and footwork rounds</div></div><label class="switch"><input type="checkbox" id="svis" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
     <div class="field"><label>Voice coach <output id="ov">${Math.round(s.voiceVolume * 100)}%</output></label><input type="range" id="sv" min="0" max="1" step="0.05" value="${s.voiceVolume}"></div>
     <div class="field"><label>Bells &amp; beeps <output id="os">${Math.round(s.soundVolume * 100)}%</output></label><input type="range" id="ss" min="0" max="1" step="0.05" value="${s.soundVolume}"></div>
     <p class="hint">On iPhone, the ringer switch and the side volume buttons also control the overall level.</p>
@@ -780,7 +795,7 @@ function renderSettings(v) {
     </div>
     <div class="section card">
       <h2>Pro videos</h2>
-      <div class="toggle-row"><div><div class="t">Show pro videos during workouts</div><div class="d">On same-combo rounds, a pro breaks down that round's combo (needs internet)</div></div><label class="switch"><input type="checkbox" data-s="videoCoach" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
+      <div class="toggle-row"><div><div class="t">Show pro videos during workouts</div><div class="d">A pro breaks down the combos you're throwing (needs internet)</div></div><label class="switch"><input type="checkbox" data-s="videoCoach" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
       <a class="btn btn-block" href="#technique" style="margin-top:14px">Open video library</a>
     </div>
     <div class="section card">
