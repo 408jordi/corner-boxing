@@ -242,7 +242,7 @@ function resolveVideo(tokens) {
   // AI move clips chained into the exact combo, ahead of links and YouTube
   if (canChain(tokens)) return { src: 'chain', tokens, id: `chain:${tokens.join('-')}`, title: tokens.length > 1 ? `Combo: ${tokens.map((t) => t.replace(/^p/, '').replace(/^d:/, '')).join('-')}` : 'Move', short: true, custom: true };
   const v = custom[k] ? fromStored(custom[k]) : videoFor(tokens, custom);
-  if (v && !v.custom && !state.settings.ytClips) return null;
+  if (v && !v.custom && v.src !== 'file' && !state.settings.ytClips) return null;
   return v;
 }
 
@@ -424,7 +424,7 @@ function startWorkout(workout) {
     st.hidden = false; live.classList.add('has-coach');
     st.classList.toggle('tall', !!v.short);
     L.stopClip?.(); L.stopClip = null;
-    if (navigator.onLine === false && v.src !== 'local') { st.innerHTML = '<span class="stage-msg">YouTube clips need an internet connection.</span>'; return; }
+    if (navigator.onLine === false && v.src !== 'local' && v.src !== 'file') { st.innerHTML = '<span class="stage-msg">YouTube clips need an internet connection.</span>'; return; }
     const box = document.createElement('div'); box.className = 'clip';
     st.innerHTML = ''; st.appendChild(box);
     st.insertAdjacentHTML('beforeend', `<div class="vid-cap">${esc(v.title)}</div>`);
@@ -745,7 +745,7 @@ async function renderTechnique(v) {
     const hasClip = clipKeys.has(key);
     const hasLink = !!(state.settings.customVideos || {})[key];
     $('#tq-links').innerHTML = `
-      ${vid ? `<div class="tq-vt">${closest ? 'Closest match: ' : ''}${esc(vid.title)}${vid.src === 'local' ? ' · on this phone' : vid.src === 'yt' ? ' · YouTube (may show ads)' : ''}</div>` : ''}
+      ${vid ? `<div class="tq-vt">${closest ? 'Closest match: ' : ''}${esc(vid.title)}${vid.src === 'local' ? ' · on this phone' : vid.src === 'file' ? ' · built in, no ads' : vid.src === 'yt' ? ' · YouTube (may show ads)' : ''}</div>` : ''}
       <div class="tq-btns">
         <label class="btn btn-sm btn-primary">${hasClip ? 'Replace my clip' : 'Add my clip'}<input type="file" id="tq-file" accept="video/*" hidden></label>
         ${hasClip ? '<button class="btn btn-sm btn-ghost" id="tq-delclip">Remove my clip</button>' : ''}
@@ -872,7 +872,7 @@ function renderSettings(v) {
       <button class="btn btn-block btn-ghost btn-danger" id="d-clear" style="margin-top:10px">Clear history</button>
       <button class="btn btn-block btn-ghost" id="d-reset" style="margin-top:4px">Reset settings</button>
     </div>
-    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.6<br>Works offline once installed.</p>
+    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.7<br>Works offline once installed.</p>
   `;
   // voices
   const sel = $('#s-voice');
