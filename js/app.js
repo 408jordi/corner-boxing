@@ -1,6 +1,7 @@
 // Corner — boxing coach PWA. UI layer.
 import { CATEGORIES, CATEGORY_BY_ID, PRESETS, INTENSITIES, LEVELS, ROUND_END_LINES } from './data.js';
-import { generateWorkout } from './generator.js';
+import { generateWorkout, itemTokens, parseComboList } from './generator.js';
+import { videoFor, keyFor, youtubeId, embedUrl, watchUrl, searchUrl } from './videos.js';
 import { Engine } from './engine.js';
 import { Sound, Voice, WakeLock } from './audio.js';
 import { store, computeStats, DEFAULT_SETTINGS, startOfWeek } from './storage.js';
@@ -95,7 +96,6 @@ function setRangeFill(input) {
 const views = { home: renderHome, train: renderTrain, technique: renderTechnique, history: renderHistory, settings: renderSettings };
 function route() {
   const name = (location.hash || '#home').slice(1).split('?')[0];
-  if (name !== 'technique' && tq.coach) { clearTimeout(tq.timer); tq.coach.onClipEnd = null; tq.coach.unmount(); tq.coach = null; }
   const fn = views[name] || renderHome;
   $$('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === (views[name] ? name : 'home')));
   const v = $('#view');
@@ -228,6 +228,12 @@ function openPlanDay(id) {
 // ---------- TRAIN ----------
 const ROUND_OPTS = [60, 90, 120, 180, 240, 300];
 const REST_OPTS = [15, 30, 45, 60, 90, 120];
+const COMBO_MODES = [['mix', 'Mix it up'], ['one', 'Same combo'], ['mine', 'My combos']];
+const COMBO_HINT = {
+  mix: 'A new combo on every call.',
+  one: 'One combo drilled for the whole round, a different one each round.',
+  mine: 'Type your combos, separated by commas. Each round drills the next one. Use 1-6, add b for body (2b), and slip, roll, duck, block, parry, catch, pull.',
+};
 
 function renderTrain(v) {
   if (state.preview) return renderPreview(v);
@@ -245,6 +251,10 @@ function renderTrain(v) {
         <div class="chips" data-key="roundSec">${ROUND_OPTS.map((x) => `<button class="chip" data-v="${x}" aria-pressed="${c.roundSec === x}">${fmtLen(x)}</button>`).join('')}</div></div>
       <div class="field"><div class="label">Rest <output>${fmtLen(c.restSec)}</output></div>
         <div class="chips" data-key="restSec">${REST_OPTS.map((x) => `<button class="chip" data-v="${x}" aria-pressed="${c.restSec === x}">${fmtLen(x)}</button>`).join('')}</div></div>
+      <div class="field"><div class="label">Shadow &amp; bag combos</div>
+        <div class="seg" data-key="comboMode" id="f-cmode">${COMBO_MODES.map(([k, l]) => `<button data-v="${k}" aria-pressed="${(c.comboMode || 'mix') === k}">${l}</button>`).join('')}</div>
+        <div class="hint" id="f-cmode-hint">${esc(COMBO_HINT[c.comboMode || 'mix'])}</div>
+        <textarea id="f-mine" placeholder="1-2-3, 1-1-2, 1-2 slip 2" aria-label="Your combos" ${c.comboMode === 'mine' ? '' : 'hidden'} style="min-height:72px;margin-top:8px">${esc(c.myCombos || '')}</textarea></div>
     </div>
     <div class="section"><h2>Training focus <small><button class="link" id="all">All</button> · <button class="link" id="none">Clear</button></small></h2>
       <div class="cats">${CATEGORIES.map((x) => `<button class="cat" data-cat="${x.id}" aria-pressed="${c.categories.includes(x.id)}"><span class="ico">${x.icon}</span>${esc(x.name)}</button>`).join('')}</div>
@@ -288,14 +298,23 @@ function renderTrain(v) {
   $('#all').onclick = () => setCats(CATEGORIES.map((x) => x.id));
   $('#none').onclick = () => setCats([]);
   $('#f-warm').onchange = (e) => update({ warmup: e.target.checked });
+  $('#f-cmode').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('#f-cmode-hint').textContent = COMBO_HINT[b.dataset.v];
+    $('#f-mine').hidden = b.dataset.v !== 'mine';
+    if (b.dataset.v === 'mine') $('#f-mine').focus();
+  });
+  $('#f-mine').oninput = (e) => update({ myCombos: e.target.value });
   $('#gen').onclick = () => {
     if (!state.config.categories.length) { toast('Pick at least one training category'); return; }
+    if (state.config.comboMode === 'mine' && !parseComboList(state.config.myCombos).length) { toast('Type at least one combo, like 1-2-3'); return; }
     state.preview = generateWorkout(state.config, state.settings);
     renderTrain(v); window.scrollTo(0, 0);
   };
 }
 
 function roundSample(r) {
+  if (r.drill) return `Same combo all round · ${r.cues.find((c) => c.kind === 'combo')?.text || ''}`;
   if (r.kind === 'combat') {
     const combos = r.cues.filter((c) => ['combo', 'defense', 'move'].includes(c.kind)).slice(0, 3).map((c) => c.text);
     return `${r.focus} · ${combos.join('  /  ')}`;
@@ -351,7 +370,7 @@ function startWorkout(workout) {
     </div>
     <div class="progress-strip" id="lv-strip">${workout.rounds.map(() => '<i></i>').join('')}</div>
     <div class="live-main" id="lv-main" aria-label="Tap to pause or resume">
-      <div class="stage" id="lv-stage" data-orbit="off" hidden><span class="stage-msg">Loading coach…</span></div>
+      <div class="stage vid-stage" id="lv-stage" hidden></div>
       <div class="phase" id="lv-phase">Get ready</div>
       <div class="clock" id="lv-clock" aria-live="off">0:00</div>
       <div class="bar"><i id="lv-bar"></i></div>
@@ -365,66 +384,37 @@ function startWorkout(workout) {
       <button class="btn" id="lv-mute">${s.voice ? icon.mic : icon.mute}<span>${s.voice ? 'Voice' : 'Muted'}</span></button>
     </div>`;
 
-  const L = { startedAt: Date.now(), workout, lastCueKey: null, coachTimer: null, saved: null, coach: null, exIdx: -1 };
+  const L = { startedAt: Date.now(), workout, lastCueKey: null, coachTimer: null, saved: null, vidId: null };
   state.live = L;
-  const LEVEL_PUNCH = { beginner: 0.6, intermediate: 0.45, advanced: 0.36 };
-  const INT_MUL = { light: 1.12, moderate: 1, high: 0.93, extreme: 0.86 };
-  const demoSpeed = Math.min(1.35, Math.max(0.7, 0.42 / (LEVEL_PUNCH[workout.config.level] * INT_MUL[workout.config.intensity])));
-
-  // ----- visual coach -----
-  function coachSegment() {
-    const c = L.coach; if (!c || engine.finished) return;
-    const seg = engine.seg; const r = engine.round;
-    L.exIdx = -1;
-    if (seg.kind === 'rest') c.rest();
-    else if (seg.kind === 'work' && r.exercises) { L.exIdx = 0; c.playExercise(r.exercises[0].name); }
-    else c.idle();
+  // ----- pro video: shows the round's combo on drill rounds (and during the rest before it) -----
+  function roundVideo(r) {
+    if (!r?.drill) return null;
+    const tokens = itemTokens(r.drill);
+    const custom = state.settings.customVideos || {};
+    const k = keyFor(tokens);
+    return custom[k] ? { id: custom[k], title: 'Your video', custom: true } : videoFor(tokens, custom);
   }
-  function coachCue(cue) {
-    const c = L.coach; if (!c || engine.seg.kind !== 'work') return;
+  function updateVideo() {
+    const st = $('#lv-stage'); if (!st || engine.finished) return;
     const r = engine.round;
-    if (r.exercises) {
-      if (cue.kind === 'exercise' && cue.exIndex !== L.exIdx) { L.exIdx = cue.exIndex; c.playExercise(r.exercises[cue.exIndex].name); }
-      return;
-    }
-    if (cue.burst) c.playBurst(cue.burst, demoSpeed * 1.35);
-    else if (cue.act) c.playTokens(cue.act, demoSpeed);
+    const v = state.settings.videoCoach ? roundVideo(r) : null;
+    if (!v) { if (!st.hidden) { st.hidden = true; st.innerHTML = ''; L.vidId = null; live.classList.remove('has-coach'); } return; }
+    if (L.vidId === v.id && !st.hidden) return;
+    L.vidId = v.id;
+    st.hidden = false; live.classList.add('has-coach');
+    st.innerHTML = navigator.onLine === false
+      ? '<span class="stage-msg">Pro videos need an internet connection.</span>'
+      : `<iframe src="${embedUrl(v.id, { autoplay: true, mute: true, loop: true })}" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+         <div class="vid-cap">${esc(v.title)}</div>`;
   }
-  async function enableCoach() {
-    const stageEl = $('#lv-stage'); if (!stageEl) return;
-    stageEl.hidden = false; live.classList.add('has-coach');
-    try {
-      const m = await import('./coach.js');
-      if (!m.webglSupported()) throw new Error('webgl');
-      const c = m.getCoach();
-      c.setIntensity(workout.config.intensity);
-      c.autoView = true; c.stage.orbit = 0;
-      await c.init();
-      if (state.live !== L || !$('#lv-stage')) return;
-      c.setStance(state.settings.stance === 'southpaw');
-      $('.stage-msg', stageEl)?.remove();
-      c.mount(stageEl);
-      L.coach = c;
-      if (engine.paused) c.pause(); else c.resume();
-      coachSegment();
-    } catch (err) {
-      stageEl.innerHTML = '<span class="stage-msg">3D coach is not available on this device.</span>';
-      setTimeout(() => disableCoach(), 2500);
-    }
-  }
-  function disableCoach() {
-    L.coach?.unmount(); L.coach = null;
-    const st = $('#lv-stage'); if (st) { st.hidden = true; st.innerHTML = ''; }
-    live.classList.remove('has-coach');
-  }
-  L.enableCoach = enableCoach; L.disableCoach = disableCoach;
+  L.updateVideo = updateVideo;
   const strip = $$('#lv-strip i');
 
   const engine = new Engine(workout, {
     prepSec: s.prepSec,
     on: {
       segment(seg) {
-        coachSegment();
+        updateVideo();
         if (seg.kind === 'work') { sound.bellStart(); vibrate([120]); }
         else if (seg.kind === 'rest') { sound.bellEnd(); vibrate([80, 60, 80]); showCoach(ROUND_END_LINES[seg.roundIdx % ROUND_END_LINES.length]); }
         render(true);
@@ -434,14 +424,13 @@ function startWorkout(workout) {
           // round end line first, then the rest guidance
           voice.speak(`${ROUND_END_LINES[(engine.seg.roundIdx - 1) % ROUND_END_LINES.length]} ${c.say}`);
         } else voice.speak(c.say);
-        coachCue(c);
         if (['motivation', 'time', 'next'].includes(c.kind)) showCoach(c.text);
         render(true);
       },
       warning() { if (state.settings.clapper) sound.clapper(); },
       countdown(n) { sound.beep(n === 1); },
-      pause() { L.coach?.pause(); render(true); },
-      resume() { L.coach?.resume(); render(true); },
+      pause() { render(true); },
+      resume() { render(true); },
       complete({ completed }) { finish(completed); },
     },
   });
@@ -548,7 +537,8 @@ function startWorkout(workout) {
 
   if (state.settings.wakeLock) wake.acquire();
   engine.start();
-  if (state.settings.visualCoach) enableCoach();
+  updateVideo();
+  $('#lv-stage').addEventListener('click', (e) => e.stopPropagation());
   render(true);
   L.loop = setInterval(() => { engine.tick(); render(); }, 100);
   window.__engine = engine; // handy for debugging/tests
@@ -557,7 +547,7 @@ function startWorkout(workout) {
 function openVolumeSheet() {
   const s = state.settings;
   sheet(`<h2>Sound &amp; coach</h2>
-    <div class="toggle-row"><div><div class="t">Visual coach</div><div class="d">3D boxer demonstrates each move</div></div><label class="switch"><input type="checkbox" id="svis" ${s.visualCoach ? 'checked' : ''}><span></span></label></div>
+    <div class="toggle-row"><div><div class="t">Pro videos</div><div class="d">Shows a pro breaking down the combo on same-combo rounds</div></div><label class="switch"><input type="checkbox" id="svis" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
     <div class="field"><label>Voice coach <output id="ov">${Math.round(s.voiceVolume * 100)}%</output></label><input type="range" id="sv" min="0" max="1" step="0.05" value="${s.voiceVolume}"></div>
     <div class="field"><label>Bells &amp; beeps <output id="os">${Math.round(s.soundVolume * 100)}%</output></label><input type="range" id="ss" min="0" max="1" step="0.05" value="${s.soundVolume}"></div>
     <p class="hint">On iPhone, the ringer switch and the side volume buttons also control the overall level.</p>
@@ -569,9 +559,8 @@ function openVolumeSheet() {
     ss.oninput = () => { setRangeFill(ss); $('#os', bd).textContent = `${Math.round(ss.value * 100)}%`; saveSettings({ soundVolume: +ss.value }); };
     ss.onchange = () => sound.beep(true);
     $('#svis', bd).onchange = (e) => {
-      saveSettings({ visualCoach: e.target.checked });
-      const L = state.live; if (!L) return;
-      if (e.target.checked) L.enableCoach(); else L.disableCoach();
+      saveSettings({ videoCoach: e.target.checked });
+      state.live?.updateVideo?.();
     };
     $('#sdone', bd).onclick = close;
   });
@@ -581,7 +570,6 @@ function finish(completed) {
   const L = state.live; if (!L) return;
   const e = L.engine;
   clearInterval(L.loop);
-  L.coach?.unmount(); L.coach = null;
   document.removeEventListener('keydown', L.keys);
   wake.release();
   sound.bellEnd();
@@ -637,7 +625,6 @@ function finish(completed) {
 }
 
 function closeLive() {
-  state.live?.coach?.unmount();
   const live = $('#live');
   live.hidden = true; live.innerHTML = '';
   document.body.style.overflow = '';
@@ -653,88 +640,74 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// ---------- TECHNIQUE LIBRARY ----------
-const tq = { tab: 'punches', id: 'p1', speed: 0.5, loop: true, view: 'auto', coach: null, timer: null, lib: null };
+// ---------- TECHNIQUE LIBRARY (pro videos) ----------
+const tq = { tab: 'punches', id: 'p1', lib: null };
+function techVideo(item) {
+  const custom = state.settings.customVideos || {};
+  const key = item.exercise ? `e:${item.exercise}` : keyFor(item.tokens);
+  if (custom[key]) return { key, v: { id: custom[key], title: 'Your video', custom: true } };
+  const v = item.exercise ? null : videoFor(item.tokens, custom);
+  return { key, v };
+}
+function techSearch(item) {
+  if (item.exercise) return `${item.name} exercise how to`;
+  if (item.id.startsWith('c-')) return `${item.label} boxing combo`;
+  return `${item.name} boxing technique`;
+}
 async function renderTechnique(v) {
   if (!tq.lib) tq.lib = (await import('./technique.js')).techniqueLibrary();
   const lib = tq.lib;
   const tab = lib.find((t) => t.id === tq.tab) || lib[0];
   let item = tab.items.find((i) => i.id === tq.id) || tab.items[0];
   tq.id = item.id;
-  const southpaw = state.settings.stance === 'southpaw';
   v.innerHTML = `
-    <div class="page-head"><div><div class="eyebrow">Visual coach</div><h1>Technique</h1></div></div>
-    <div class="tq-stage-wrap">
-      <div class="stage tq-stage" id="tq-stage" data-orbit="on"><span class="stage-msg">Loading coach…</span>
-        <div class="tq-overlay"><div class="tq-title"><b id="tq-name">${esc(item.name)}</b><span id="tq-sub">${esc(item.sub)}</span></div></div>
-        <div class="tq-views" id="tq-views">${['auto', 'front', 'side', '3/4', 'back'].map((x) => `<button data-v="${x}" aria-pressed="${tq.view === x}">${x === 'auto' ? 'Auto' : cap(x)}</button>`).join('')}</div>
-        <div class="tq-hint">Drag to rotate</div>
-      </div>
-    </div>
-    <div class="tq-bar">
-      <button class="btn btn-primary btn-lg" id="tq-play">${icon.play} Replay</button>
-      <div class="seg" id="tq-speed" aria-label="Speed">${[0.25, 0.5, 0.75, 1].map((x) => `<button data-v="${x}" aria-pressed="${tq.speed === x}">${x}×</button>`).join('')}</div>
-    </div>
-    <div class="tq-row">
-      <div class="seg" id="tq-stance">${['orthodox', 'southpaw'].map((x) => `<button data-v="${x}" aria-pressed="${(x === 'southpaw') === southpaw}">${cap(x)}</button>`).join('')}</div>
-      <label class="tq-loop">Loop <span class="switch"><input type="checkbox" id="tq-loop" ${tq.loop ? 'checked' : ''}><span></span></span></label>
-    </div>
-    <ul class="tq-tips" id="tq-tips">${item.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    <div class="page-head"><div><div class="eyebrow">Pro videos</div><h1>Technique</h1></div></div>
+    <div class="tq-player" id="tq-player"></div>
+    <div class="tq-meta"><b id="tq-name"></b><span id="tq-sub"></span></div>
+    <div class="tq-links" id="tq-links"></div>
+    <ul class="tq-tips" id="tq-tips"></ul>
     <div class="tq-tabs" id="tq-tabs">${lib.map((t) => `<button data-v="${t.id}" aria-pressed="${t.id === tab.id}">${esc(t.name)}</button>`).join('')}</div>
-    <div class="tq-list" id="tq-list">${tab.items.map((i) => `<button class="tq-item" data-id="${esc(i.id)}" aria-pressed="${i.id === item.id}"><span class="num${i.small ? ' sm' : ''}">${esc(i.label)}</span><div style="min-width:0"><b>${esc(i.name)}</b><span>${esc(i.sub)}</span></div></button>`).join('')}</div>
+    <div class="tq-list" id="tq-list">${tab.items.map((i) => `<button class="tq-item" data-id="${esc(i.id)}" aria-pressed="${i.id === item.id}"><span class="num${i.small ? ' sm' : ''}">${esc(i.label)}</span><div style="min-width:0"><b>${esc(i.name)}</b><span>${esc(i.sub)}${techVideo(i).v ? ' · ▶ video' : ''}</span></div></button>`).join('')}</div>
   `;
-  const stageEl = $('#tq-stage');
-  const play = (speak = false) => {
-    const c = tq.coach; if (!c) return;
-    clearTimeout(tq.timer);
-    c.resume();
-    c.autoView = tq.view === 'auto';
-    if (item.exercise) {
-      c.onClipEnd = null;
-      c.setIntensity('moderate');
-      c.playExercise(item.exercise);
-      c.speed *= tq.speed;
-    } else {
-      c.playTokens(item.tokens, 1);
-      c.speed = tq.speed;
-      c.onClipEnd = () => {
-        c.idle(); c.speed = 1;
-        if (tq.loop && tq.coach === c) tq.timer = setTimeout(() => play(false), 700);
-      };
-    }
-    if (!c.autoView) c.setView(tq.view);
-    if (speak && state.settings.voice) { voice.cancel?.(); voice.speak(item.say); }
-  };
-  const select = (id, speak = true) => {
-    item = tab.items.find((i) => i.id === id) || item; tq.id = item.id;
-    $$('.tq-item', v).forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === item.id));
+  const show = (autoplay = false) => {
+    const { key, v: vid } = techVideo(item);
     $('#tq-name').textContent = item.name; $('#tq-sub').textContent = item.sub;
     $('#tq-tips').innerHTML = item.tips.map((t) => `<li>${esc(t)}</li>`).join('');
-    play(speak);
+    const closest = vid && !vid.custom && vid.key && vid.key !== key && !item.exercise;
+    $('#tq-player').innerHTML = vid
+      ? `<iframe src="${embedUrl(vid.id, { autoplay })}" title="${esc(vid.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
+      : `<div class="stage-msg">No pro video saved for this one yet.<br>Find one on YouTube, then tap "Use my own video".</div>`;
+    $('#tq-links').innerHTML = `
+      ${vid ? `<div class="tq-vt">${closest ? 'Closest breakdown: ' : ''}${esc(vid.title)}</div>` : ''}
+      <div class="tq-btns">
+        ${vid ? `<a class="btn btn-sm" href="${watchUrl(vid.id)}" target="_blank" rel="noopener">Open in YouTube</a>` : ''}
+        <a class="btn btn-sm" href="${searchUrl(techSearch(item))}" target="_blank" rel="noopener">More pro videos</a>
+        <button class="btn btn-sm" id="tq-own">${(state.settings.customVideos || {})[key] ? 'Change my video' : 'Use my own video'}</button>
+        ${(state.settings.customVideos || {})[key] ? '<button class="btn btn-sm btn-ghost" id="tq-reset">Reset</button>' : ''}
+      </div>`;
+    $('#tq-own').onclick = () => sheet(`<h2>Use my own video</h2>
+      <p class="muted" style="margin:6px 0 12px">Paste a YouTube link for <b>${esc(item.name)}</b>. It replaces the default here and in same-combo rounds.</p>
+      <input id="own-url" type="url" inputmode="url" placeholder="https://youtu.be/…" style="width:100%;min-height:48px;border-radius:14px;background:var(--bg-2);border:1px solid var(--line);padding:0 14px">
+      <button class="btn btn-primary btn-block btn-lg" id="own-save" style="margin-top:14px">Save</button>`, (bd, close) => {
+      $('#own-url', bd).focus();
+      $('#own-save', bd).onclick = () => {
+        const id = youtubeId($('#own-url', bd).value);
+        if (!id) { toast('That doesn’t look like a YouTube link'); return; }
+        saveSettings({ customVideos: { ...(state.settings.customVideos || {}), [key]: id } });
+        close(); show(false); toast('Video saved');
+      };
+    });
+    const rs = $('#tq-reset');
+    if (rs) rs.onclick = () => { const cv = { ...(state.settings.customVideos || {}) }; delete cv[key]; saveSettings({ customVideos: cv }); show(false); toast('Back to the default video'); };
   };
-  $('#tq-list').onclick = (e) => { const b = e.target.closest('.tq-item'); if (!b) return; voice.unlock(); select(b.dataset.id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const select = (id) => {
+    item = tab.items.find((i) => i.id === id) || item; tq.id = item.id;
+    $$('.tq-item', v).forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === item.id));
+    show(true);
+  };
+  $('#tq-list').onclick = (e) => { const b = e.target.closest('.tq-item'); if (!b) return; select(b.dataset.id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('#tq-tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; tq.tab = b.dataset.v; tq.id = null; renderTechnique(v); };
-  $('#tq-play').onclick = () => { voice.unlock(); play(true); };
-  $('#tq-speed').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; tq.speed = +b.dataset.v; $$('#tq-speed button').forEach((x) => x.setAttribute('aria-pressed', x === b)); play(false); };
-  $('#tq-stance').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; saveSettings({ stance: b.dataset.v }); $$('#tq-stance button').forEach((x) => x.setAttribute('aria-pressed', x === b)); tq.coach?.setStance(b.dataset.v === 'southpaw'); };
-  $('#tq-loop').onchange = (e) => { tq.loop = e.target.checked; if (tq.loop) play(false); };
-  $('#tq-views').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); tq.view = b.dataset.v; $$('#tq-views button').forEach((x) => x.setAttribute('aria-pressed', x === b)); if (tq.coach) { tq.coach.stage.orbit = 0; tq.coach.autoView = tq.view === 'auto'; if (tq.view !== 'auto') tq.coach.setView(tq.view); else play(false); } };
-  try {
-    const m = await import('./coach.js');
-    if (!m.webglSupported()) throw new Error('webgl');
-    const c = m.getCoach();
-    await c.init();
-    if (!document.body.contains(stageEl)) return;
-    $('.stage-msg', stageEl)?.remove();
-    if (tq.coach && tq.coach !== c) tq.coach.unmount();
-    c.mount(stageEl);
-    c.setStance(state.settings.stance === 'southpaw');
-    tq.coach = c;
-    play(false);
-  } catch (err) {
-    console.warn('coach', err);
-    const msg = $('.stage-msg', stageEl); if (msg) msg.textContent = '3D coach is not available on this device (WebGL is off).';
-  }
+  show(false);
 }
 
 // ---------- HISTORY ----------
@@ -806,10 +779,9 @@ function renderSettings(v) {
       <div class="actions" style="grid-template-columns:1fr 1fr;margin-top:12px"><button class="btn" id="t-start">Start bell</button><button class="btn" id="t-end">End bell</button></div>
     </div>
     <div class="section card">
-      <h2>Visual coach</h2>
-      <div class="toggle-row"><div><div class="t">Show 3D coach during workouts</div><div class="d">Demonstrates combinations, defence, footwork and exercises in sync with the voice</div></div><label class="switch"><input type="checkbox" data-s="visualCoach" ${s.visualCoach ? 'checked' : ''}><span></span></label></div>
-      <div class="field" style="margin-top:10px"><div class="label">Stance</div><div class="seg" id="s-stance">${['orthodox', 'southpaw'].map((x) => `<button data-v="${x}" aria-pressed="${s.stance === x}">${cap(x)}</button>`).join('')}</div></div>
-      <a class="btn btn-block" href="#technique" style="margin-top:14px">Open technique library</a>
+      <h2>Pro videos</h2>
+      <div class="toggle-row"><div><div class="t">Show pro videos during workouts</div><div class="d">On same-combo rounds, a pro breaks down that round's combo (needs internet)</div></div><label class="switch"><input type="checkbox" data-s="videoCoach" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
+      <a class="btn btn-block" href="#technique" style="margin-top:14px">Open video library</a>
     </div>
     <div class="section card">
       <h2>Workout</h2>
@@ -825,7 +797,7 @@ function renderSettings(v) {
       <button class="btn btn-block btn-ghost btn-danger" id="d-clear" style="margin-top:10px">Clear history</button>
       <button class="btn btn-block btn-ghost" id="d-reset" style="margin-top:4px">Reset settings</button>
     </div>
-    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.0<br>Works offline once installed.</p>
+    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.3<br>Works offline once installed.</p>
   `;
   // voices
   const sel = $('#s-voice');
@@ -850,7 +822,7 @@ function renderSettings(v) {
     $$('button', $(id)).forEach((x) => x.setAttribute('aria-pressed', x === b));
     saveSettings({ [key]: num ? +b.dataset.v : b.dataset.v });
   });
-  segPick('#s-mot', 'motivation'); segPick('#s-prep', 'prepSec', true); segPick('#s-stance', 'stance');
+  segPick('#s-mot', 'motivation'); segPick('#s-prep', 'prepSec', true);
   $('#t-voice').onclick = () => { voice.unlock(); voice.speak('Round one. Jab, cross, hook. One, two, three. Slip. Two. Good work.'); };
   $('#t-start').onclick = () => { sound.unlock(); sound.bellStart(); };
   $('#t-end').onclick = () => { sound.unlock(); sound.bellEnd(); };

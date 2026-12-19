@@ -253,4 +253,5 @@ export const PRESETS = [
 export const DEFAULT_CONFIG = {
   totalMin: 30, intensity: 'moderate', level: 'intermediate', roundSec: 180, restSec: 60,
   categories: ['shadow', 'bag'], warmup: true,
+  comboMode: 'mix', myCombos: '',
 };
