@@ -27,7 +27,7 @@ export const VIDEOS = {
   'm:Pivot right': S('Z6VI4KDRmng', 'Pivot'),
   'c:1-2': S('tZLdysZEhq8', '1-2 · Jab, cross'),
   'c:1-1-2': S('UsL8kN06KrA', '1-1-2 · Jab, jab, cross'),
-  'c:1-2-3': S('REoImtOx--Q', '1-2-3 · Jab, cross, hook'),
+  'c:1-2-3': { id: 'clips/1-2-3.mp4', src: 'file', short: true, title: '1-2-3 · Jab, cross, hook (AI demo)' },
   'c:1-3-2': S('aZ58CspEU9w', '1-3-2 · Jab, hook, cross'),
   'c:1-1-2-3': S('gNX3IA4Ag1Y', '1-1-2-3 · Jab, jab, cross, hook'),
   'c:1-2-3-5': S('s3uVw1-Y6NA', '1-2-3-5 · Jab, cross, hook, uppercut'),
@@ -108,7 +108,7 @@ export function embedUrl(v, { autoplay = true, mute = true } = {}) {
   if (mute) q.set('mute', '1');
   return `https://www.youtube-nocookie.com/embed/${v.id}?${q}`;
 }
-export const watchUrl = (v) => (v.src === 'tt' ? `https://www.tiktok.com/embed/v2/${v.id}` : v.short ? `https://www.youtube.com/shorts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`);
+export const watchUrl = (v) => (v.src === 'file' ? v.id : v.src === 'tt' ? `https://www.tiktok.com/embed/v2/${v.id}` : v.short ? `https://www.youtube.com/shorts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`);
 export const searchUrl = (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${q} shorts`)}`;
 export const tiktokSearchUrl = (q) => `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`;
 
@@ -133,6 +133,13 @@ function loadYT() {
 export function mountClip(el, v, { title = '' } = {}) {
   el.innerHTML = '';
   if (v.src === 'local') return playClip(el, v.id);
+  if (v.src === 'file') {
+    const vid = document.createElement('video');
+    vid.muted = true; vid.loop = true; vid.playsInline = true; vid.autoplay = true;
+    vid.setAttribute('playsinline', ''); vid.setAttribute('muted', '');
+    vid.src = v.id; el.appendChild(vid); vid.play().catch(() => {});
+    return () => { vid.pause(); vid.removeAttribute('src'); vid.load(); };
+  }
   if (v.src === 'chain') return playChain(el, v.tokens);
   if (v.src === 'tt') {
     el.innerHTML = `<iframe src="${embedUrl(v)}" title="${title}" allow="autoplay; encrypted-media; fullscreen"></iframe>`;
