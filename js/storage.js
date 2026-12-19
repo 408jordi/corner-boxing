@@ -7,7 +7,7 @@ export const DEFAULT_SETTINGS = {
   voice: true, voiceVolume: 1, voiceRate: 1.05, voiceURI: '',
   soundVolume: 0.8, clapper: true, motivation: 'normal', prepSec: 10,
   wakeLock: true, equipment: false, vibrate: true,
-  visualCoach: true, stance: 'orthodox',
+  videoCoach: true, customVideos: {},
 };
 
 function read(key, fallback) {

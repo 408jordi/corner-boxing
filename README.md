@@ -38,17 +38,16 @@ Fixed routines with timed holds, spoken cues, "switch sides" calls and a heads-u
 - Fighter Mobility, about 18 min: neck, shoulders, spine, hips, legs, breathing.
 - Sore Feet Recovery, about 11 min: ankle circles, ankle alphabet, toe curls, arch roll (tennis ball or frozen bottle), plantar stretch, calf and shin stretches, legs up the wall.
 
-## Visual coach (3D boxer)
-- During workouts a 3D boxer demonstrates every combination, defence move, footwork call and exercise, timed with the voice. Faster intensities and higher levels play faster demonstrations.
-- Turn it on or off any time: Settings → Visual coach, or the speaker button during a workout ("Sound & coach").
-- Choose orthodox or southpaw in Settings or in the Technique tab.
-- **Technique tab**: pick any punch, defence, footwork move, combination or exercise. Replay it, slow it to 0.25×, loop it, switch camera angle, or drag to rotate.
-- Everything runs on the phone with WebGL. No video files, no internet and no API costs.
+## Combo modes (Train tab → Shadow & bag combos)
+- **Mix it up**: a new combo on every call (the original behaviour).
+- **Same combo**: each shadow or heavy bag round drills one combo for the whole round, a different one each round.
+- **My combos**: type your own list, e.g. `1-2-3, 1-1-2, 1-2 slip 2`. Each round drills the next one. Use 1-6, add `b` for body (`2b`), plus slip, roll, duck, block, parry, catch, pull.
 
-## Credits and licences
-- 3D engine: three.js r170, MIT licence (js/vendor/three.module.min.js).
-- Body model: built from the MakeHuman / MPFB2 base mesh, targets and game-engine rig, released CC0 (public domain). Gloves, shoes, poses and all animations were made for Corner.
-- Everything else in Corner is original code.
+## Pro videos
+- The 3D boxer is gone. Technique tab is now a video library: YouTube breakdowns by boxing coaches and fighters for each punch, slips, bob and weave, pivots and the main combos.
+- Same-combo rounds show that round's combo video during the round and during the rest before it (muted, looping; needs internet).
+- If a combo has no exact video, the closest one is shown (e.g. 1-2-3 for 1-2-3-4). "More pro videos" opens a YouTube search; "Use my own video" saves any YouTube link for that move or combo.
+- Video list lives in js/videos.js.
 
 ## Files
-index.html · css/app.css · js/ (app, plan, generator, engine, audio, storage, data, boxer, moves, coach, technique, vendor/three) · models/ (boxer.json + boxer.bin.txt) · sw.js (offline) · manifest.webmanifest · icons/
+index.html · css/app.css · js/ (app, plan, generator, engine, audio, storage, data, technique, videos) · sw.js (offline) · manifest.webmanifest · icons/

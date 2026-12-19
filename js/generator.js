@@ -139,6 +139,25 @@ export function describeItems(items) {
   return { text, sub, say };
 }
 
+// Parse a typed combo like "1-2-3", "1 2b 3", "jab cross slip 2" into items. Returns null if nothing usable.
+const WORD_PUNCH = { jab: 1, cross: 2, hook: 3, uppercut: 5, upper: 5 };
+export function parseCombo(text) {
+  const items = [];
+  for (let tok of String(text).toLowerCase().split(/[\s\-·,/]+/).filter(Boolean)) {
+    let body = false;
+    if (/^[1-6]b$/.test(tok)) { body = true; tok = tok[0]; }
+    if (/^[1-6]$/.test(tok)) { items.push(punchItem(+tok, body)); continue; }
+    if (WORD_PUNCH[tok]) { items.push(punchItem(WORD_PUNCH[tok])); continue; }
+    if (tok === 'body' && items.length && items[items.length - 1].type === 'p') { items[items.length - 1].body = true; continue; }
+    const dk = Object.keys(DEFENSE).find((k) => k === tok || DEFENSE[k].say === tok) || (tok === 'bob' || tok === 'weave' ? 'roll' : null);
+    if (dk) items.push({ type: 'd', key: dk });
+  }
+  return items.length ? items : null;
+}
+export function parseComboList(text) {
+  return String(text || '').split(/[,\n;]+/).map(parseCombo).filter(Boolean);
+}
+
 export function execTime(items, level, power = false, intensity = 'moderate') {
   const L = LEVEL[level];
   const mul = (power ? 1.35 : 1) * INTENSITY[intensity].powerMul;
@@ -182,9 +201,14 @@ function buildCombatRound(ctx, round) {
   if (focus.counter) weights.defense += focus.counter / 2;
 
   const push = (cue) => { cues.push(cue); return cue; };
+  // Drill mode: the same combination for the whole round.
+  const drill = round.drill ? { items: round.drill, d: describeItems(round.drill) } : null;
+  let reps = 0;
 
   // Intro
-  const introSay = `Round ${round.number}. ${round.title}. ${round.focus}.`;
+  const introSay = drill
+    ? `Round ${round.number}. ${round.title}. Same combo all round. ${drill.d.say}.`
+    : `Round ${round.number}. ${round.title}. ${round.focus}.`;
   push({ t: 0.6, kind: 'intro', text: round.title, sub: round.focus, say: introSay });
   let t = 0.6 + speechTime(introSay, rate) + 0.9;
 
@@ -197,7 +221,7 @@ function buildCombatRound(ctx, round) {
   if (dur >= 30) {
     const intense = intensity === 'high' || intensity === 'extreme';
     if (intense && cat !== 'footwork') {
-      const say = cat === 'defense' ? 'Last ten! Slip and counter, nonstop!' : 'Last ten! Nonstop punches!';
+      const say = drill ? 'Last ten! That combo, nonstop!' : cat === 'defense' ? 'Last ten! Slip and counter, nonstop!' : 'Last ten! Nonstop punches!';
       marks.push({ t: dur - 10, burst: 9, kind: 'burst', text: 'ALL OUT', sub: cat === 'defense' ? 'Slip and counter nonstop' : 'Nonstop punches to the bell', say, hold: 10 });
     } else {
       marks.push({ t: dur - 10, kind: 'time', text: '10 seconds', sub: '', say: 'Ten seconds.', hold: 10 });
@@ -216,7 +240,11 @@ function buildCombatRound(ctx, round) {
     if (kind === 'again' && !lastCombo) kind = 'combo';
     if (kind === 'burst' && (bursts >= 1 || t < 20 || t > dur - 35)) kind = 'combo';
     let cue;
-    if (kind === 'combo') {
+    if (drill) {
+      reps++;
+      const say = reps > 1 && reps % 4 === 0 ? pick(rng, ['Again!', 'Again, sharper.', 'Same thing, faster.', 'Again. Snap it.']) : drill.d.say;
+      cue = { kind: 'combo', text: drill.d.text, sub: drill.d.sub, act: itemTokens(drill.items), say, exec: execTime(drill.items, level, focus.power, intensity) };
+    } else if (kind === 'combo') {
       let items; let d; let guard = 0;
       do {
         items = makeCombo(rng, level, intensity, focus, cat === 'shadow' || cat === 'defense');
@@ -376,6 +404,19 @@ export function generateWorkout(cfg, settings = {}, seed = (Date.now() ^ (Math.r
   };
   const slots = planRounds(cfg);
   const focusBags = {};
+  // Combo mode for shadow + bag rounds: 'mix' (new combo every call), 'one' (one random combo per round), 'mine' (your own list).
+  const mode = cfg.comboMode || 'mix';
+  const mine = mode === 'mine' ? parseComboList(cfg.myCombos) : [];
+  let drillNext = null;
+  if (mode === 'one' || (mode === 'mine' && mine.length)) {
+    if (mode === 'mine') { let i = 0; drillNext = () => mine[i++ % mine.length]; } else {
+      const L = LEVEL[level];
+      const maxLen = Math.max(2, L.len[1] + INTENSITY[cfg.intensity].lenAdj);
+      const pool = CLASSIC_COMBOS.filter((c) => c.length >= 2 && c.length <= maxLen);
+      const bag = makeBag(rng, pool);
+      drillNext = () => bag().map((n) => punchItem(n));
+    }
+  }
   const rounds = slots.map((cat, i) => {
     const meta = CATEGORY_BY_ID[cat];
     const title = cat === 'warmup' ? 'Warm-up' : cat === 'cooldown' ? 'Cool-down' : meta.name;
@@ -385,6 +426,10 @@ export function generateWorkout(cfg, settings = {}, seed = (Date.now() ^ (Math.r
       const f = focusBags[cat]();
       round.focus = f.name;
       round.focusMod = f.mod;
+      if (drillNext && (cat === 'shadow' || cat === 'bag')) {
+        round.drill = drillNext();
+        round.focus = `Combo: ${describeItems(round.drill).text}`;
+      }
       round.cues = buildCombatRound(ctx, round);
     } else {
       round.focus = cat === 'warmup' ? 'Get loose' : cat === 'cooldown' ? 'Stretch and breathe' : INTENSITY[cfg.intensity].pace;

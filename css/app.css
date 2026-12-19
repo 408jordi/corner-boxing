@@ -417,3 +417,16 @@ textarea:focus, select:focus { outline: 2px solid var(--red); outline-offset: 1p
 .plan-day.done .st { color: #4cd964; font-size: 18px; }
 .plan-day.done b { color: #cfcfd5; }
 .preset.routine { min-height: 84px; }
+
+/* ---------- Pro videos ---------- */
+.stage iframe, .tq-player iframe { display: block; width: 100%; height: 100%; border: 0; }
+.vid-stage { aspect-ratio: 16 / 9; }
+#live.has-coach .vid-stage { flex: none; min-height: 0; max-height: 40vh; width: auto; max-width: 100%; align-self: center; height: auto; }
+.vid-cap { position: absolute; left: 10px; bottom: 8px; font-size: 12px; font-weight: 700; color: #e6e6ea; background: rgba(10,10,12,.7); padding: 3px 8px; border-radius: 8px; pointer-events: none; }
+.tq-player { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #0b0b0d; border: 1px solid #1f1f24; }
+@media (min-width: 900px) { .tq-player { max-width: 760px; } }
+.tq-meta { margin-top: 12px; }
+.tq-meta b { display: block; font-family: var(--font-display); font-size: 24px; font-weight: 800; text-transform: uppercase; line-height: 1.05; }
+.tq-meta span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.tq-vt { margin-top: 8px; font-size: 13px; color: #cfcfd5; }
+.tq-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
