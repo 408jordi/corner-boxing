@@ -1,7 +1,7 @@
 // Corner — boxing coach PWA. UI layer.
 import { CATEGORIES, CATEGORY_BY_ID, PRESETS, INTENSITIES, LEVELS, ROUND_END_LINES } from './data.js';
 import { generateWorkout, itemTokens, parseComboList } from './generator.js';
-import { clipKeys, clipsReady, saveClip, deleteClip, canChain } from './clips.js';
+import { clipKeys, clipsReady, saveClip, deleteClip, canChain, loadYT, setLinkLookup } from './clips.js';
 import { VIDEOS, videoFor, keyFor, parseVideoLink, fromStored, mountClip, watchUrl, searchUrl, tiktokSearchUrl } from './videos.js';
 import { Engine } from './engine.js';
 import { Sound, Voice, WakeLock } from './audio.js';
@@ -226,6 +226,8 @@ function openPlanDay(id) {
   state.preview = w;
   go('train');
 }
+
+setLinkLookup((k) => state.settings.customVideos?.[k]);
 
 // Custom clips: your own recorded clips first, then pasted links. Built-in YouTube clips are used
 // only when settings.ytClips is on.
@@ -697,6 +699,55 @@ function techSearch(item) {
   if (item.id.startsWith('c-')) return `${item.label} boxing combo`;
   return `${item.name} boxing technique`;
 }
+// Paste a YouTube / TikTok link. For YouTube you pick the exact part (start/end) while it plays,
+// so only that part loops, and it can chain after other clips in a combo.
+function openLinkSheet(key, name, done) {
+  sheet(`<h2>Add from YouTube or TikTok</h2>
+    <p class="muted" style="margin:6px 0 12px">Paste a link for <b>${esc(name)}</b>.</p>
+    <input id="own-url" type="url" inputmode="url" placeholder="https://youtube.com/…  or  https://www.tiktok.com/…" style="width:100%;min-height:48px;border-radius:14px;background:var(--bg-2);border:1px solid var(--line);padding:0 14px">
+    <button class="btn btn-block btn-lg" id="own-load" style="margin-top:10px">Load video</button>
+    <div id="own-cut" hidden>
+      <p class="muted" style="margin:12px 0 8px">Play it. Tap <b>Start here</b> right before the move and <b>End here</b> right after. Only that part loops.</p>
+      <div class="trim-yt"><div id="own-player"></div></div>
+      <div class="actions" style="grid-template-columns:1fr 1fr;margin-top:10px"><button class="btn" id="own-s">Start here <output id="own-so">0.0s</output></button><button class="btn" id="own-e">End here <output id="own-eo">—</output></button></div>
+      <div class="actions" style="grid-template-columns:1fr 1fr;margin-top:8px"><button class="btn btn-sm" id="own-back">Back 1s</button><button class="btn btn-sm" id="own-prev">Preview part</button></div>
+    </div>
+    <button class="btn btn-primary btn-block btn-lg" id="own-save" style="margin-top:14px" disabled>Save</button>`, (bd, close) => {
+    let link = null; let player = null; let s0 = 0; let e0 = 0; let prevT = null;
+    const save = $('#own-save', bd);
+    $('#own-url', bd).focus();
+    $('#own-load', bd).onclick = async () => {
+      const btn = $('#own-load', bd); btn.disabled = true; btn.textContent = 'Checking link…';
+      link = await parseVideoLink($('#own-url', bd).value);
+      btn.disabled = false; btn.textContent = 'Load video';
+      if (!link) { toast('Couldn’t read that link. Use the full YouTube or TikTok address.', 3200); return; }
+      save.disabled = false;
+      if (!link.startsWith('yt:')) { toast('TikTok link ready. Tap Save.'); return; }
+      $('#own-cut', bd).hidden = false;
+      try {
+        const YT = await loadYT();
+        player?.destroy?.();
+        player = new YT.Player($('#own-player', bd), { videoId: link.slice(3), width: '100%', height: '100%', host: 'https://www.youtube-nocookie.com', playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 1 } });
+      } catch { toast('YouTube didn’t load. Check your connection.'); }
+    };
+    const now = () => +(player?.getCurrentTime?.() || 0).toFixed(1);
+    $('#own-s', bd).onclick = () => { s0 = now(); if (e0 && e0 <= s0) e0 = 0; $('#own-so', bd).textContent = `${s0.toFixed(1)}s`; $('#own-eo', bd).textContent = e0 ? `${e0.toFixed(1)}s` : '—'; };
+    $('#own-e', bd).onclick = () => { const t = now(); if (t <= s0) { toast('End has to be after the start'); return; } e0 = t; $('#own-eo', bd).textContent = `${e0.toFixed(1)}s`; };
+    $('#own-back', bd).onclick = () => player?.seekTo?.(Math.max(0, now() - 1), true);
+    $('#own-prev', bd).onclick = () => {
+      if (!e0) { toast('Set an end first'); return; }
+      clearInterval(prevT); player.seekTo(s0, true); player.playVideo();
+      prevT = setInterval(() => { if (now() >= e0) { clearInterval(prevT); player.pauseVideo(); } }, 100);
+    };
+    save.onclick = () => {
+      const val = link.startsWith('yt:') && e0 > s0 ? `${link}@${s0}-${e0}` : link;
+      clearInterval(prevT); player?.destroy?.();
+      saveSettings({ customVideos: { ...(state.settings.customVideos || {}), [key]: val } });
+      close(); done(); toast(e0 ? 'Saved. Only that part loops.' : 'Link saved');
+    };
+  });
+}
+
 // Pick start/end of a recorded or camera-roll video, then save it on this device.
 function openTrimSheet(file, key, name, done) {
   const url = URL.createObjectURL(file);
@@ -757,7 +808,7 @@ async function renderTechnique(v) {
       <div class="tq-btns">
         <label class="btn btn-sm btn-primary">${hasClip ? 'Replace my clip' : 'Add my clip'}<input type="file" id="tq-file" accept="video/*" hidden></label>
         ${hasClip ? '<button class="btn btn-sm btn-ghost" id="tq-delclip">Remove my clip</button>' : ''}
-        <button class="btn btn-sm" id="tq-own">${hasLink ? 'Change link' : 'Paste a link'}</button>
+        <button class="btn btn-sm" id="tq-own">${hasLink ? 'Change link' : 'Add from YouTube'}</button>
         ${hasLink ? '<button class="btn btn-sm btn-ghost" id="tq-reset">Remove link</button>' : ''}
         <a class="btn btn-sm" href="${tiktokSearchUrl(techSearch(item))}" target="_blank" rel="noopener">Find on TikTok</a>
         <a class="btn btn-sm" href="${searchUrl(techSearch(item))}" target="_blank" rel="noopener">Find on YouTube</a>
@@ -765,20 +816,7 @@ async function renderTechnique(v) {
     $('#tq-file').onchange = (e) => { const f = e.target.files?.[0]; if (f) openTrimSheet(f, key, item.name, () => show()); };
     const dc = $('#tq-delclip');
     if (dc) dc.onclick = async () => { await deleteClip(key); show(); toast('Clip removed'); };
-    $('#tq-own').onclick = () => sheet(`<h2>Paste a link</h2>
-      <p class="muted" style="margin:6px 0 12px">Paste a TikTok, YouTube Shorts or YouTube link for <b>${esc(item.name)}</b>. It replaces the default here and during training.</p>
-      <input id="own-url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@…/video/…" style="width:100%;min-height:48px;border-radius:14px;background:var(--bg-2);border:1px solid var(--line);padding:0 14px">
-      <button class="btn btn-primary btn-block btn-lg" id="own-save" style="margin-top:14px">Save</button>`, (bd, close) => {
-      $('#own-url', bd).focus();
-      $('#own-save', bd).onclick = async () => {
-        const btn = $('#own-save', bd); btn.disabled = true; btn.textContent = 'Checking link…';
-        const id = await parseVideoLink($('#own-url', bd).value);
-        btn.disabled = false; btn.textContent = 'Save';
-        if (!id) { toast('Couldn’t read that link. Use the full TikTok or YouTube address.', 3200); return; }
-        saveSettings({ customVideos: { ...(state.settings.customVideos || {}), [key]: id } });
-        close(); show(); toast('Link saved');
-      };
-    });
+    $('#tq-own').onclick = () => openLinkSheet(key, item.name, () => show());
     const rs = $('#tq-reset');
     if (rs) rs.onclick = () => { const cv = { ...(state.settings.customVideos || {}) }; delete cv[key]; saveSettings({ customVideos: cv }); show(); toast('Link removed'); };
   };
@@ -880,7 +918,7 @@ function renderSettings(v) {
       <button class="btn btn-block btn-ghost btn-danger" id="d-clear" style="margin-top:10px">Clear history</button>
       <button class="btn btn-block btn-ghost" id="d-reset" style="margin-top:4px">Reset settings</button>
     </div>
-    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.8<br>Works offline once installed.</p>
+    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.9<br>Works offline once installed.</p>
   `;
   // voices
   const sel = $('#s-voice');

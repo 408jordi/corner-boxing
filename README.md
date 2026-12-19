@@ -47,7 +47,7 @@ Fixed routines with timed holds, spoken cues, "switch sides" calls and a heads-u
 - **Your own clips (recommended)**: Technique tab → pick a move or combo → **Add my clip**. Record it or pick a video from your camera roll, drag Start/End to keep just the combo, Save. It's stored on this phone, plays muted on a loop with a plain video player (no ads, works offline), and shows during training whenever that combo is called.
 - **Chained moves**: add clips for the single moves (jab, cross, hooks, uppercuts, slip, roll) and any combo plays them back to back on a loop, e.g. 1-2-3 = jab clip, cross clip, hook clip. Your exact combo clip still wins if you added one.
 - **YouTube backup**: short YouTube clips fill in combos you haven't added yet. They need internet and YouTube may show ads. Turn them off in Settings → Pro videos → "Use YouTube clips as backup".
-- "Paste a link" still takes a TikTok / Shorts / YouTube link per move or combo.
+- **Add from YouTube**: paste a YouTube link for a move or combo, play it, tap Start here / End here around the move. Only that part loops, and it chains like your own clips (e.g. the AI 1-2 then a YouTube hook = 1-2-3). YouTube may show an ad when it first loads. TikTok links work too (whole clip).
 - Updates: the app now checks for a new version every time it opens and reloads itself (never during a workout).
 
 ## Files

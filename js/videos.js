@@ -1,4 +1,4 @@
-import { playClip, playChain } from './clips.js';
+import { playClip, playChain, loadYT, parseTimedLink } from './clips.js';
 
 // Pro clip library: short vertical clips (YouTube Shorts) of each punch, defence move and combo,
 // played muted, looping, with the player controls hidden. They need internet.
@@ -65,6 +65,8 @@ export async function parseVideoLink(url) {
 // Stored custom value -> video object. Old saves are a bare YouTube id.
 export function fromStored(v) {
   if (!v) return null;
+  const tl = parseTimedLink(v);
+  if (tl) return { id: tl.id, src: 'yt', start: tl.start, end: tl.end, short: true, title: 'Your video', custom: true };
   const i = v.indexOf(':');
   const [src, id] = i > 0 ? [v.slice(0, i), v.slice(i + 1)] : ['yt', v];
   return { id, src, short: true, title: src === 'local' ? 'Your clip' : 'Your video', custom: true };
@@ -115,21 +117,6 @@ export const tiktokSearchUrl = (q) => `https://www.tiktok.com/search?q=${encodeU
 // ---------- Player ----------
 // Puts a clip into `el` and keeps it looping. YouTube clips use the IFrame API so a clip can loop
 // just one segment (start/end seconds) and is restarted if it stops. Returns a stop function.
-let ytReady = null;
-function loadYT() {
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (!ytReady) {
-    ytReady = new Promise((res, rej) => {
-      const prev = window.onYouTubeIframeAPIReady;
-      window.onYouTubeIframeAPIReady = () => { prev?.(); res(window.YT); };
-      const s = document.createElement('script');
-      s.src = 'https://www.youtube.com/iframe_api';
-      s.onerror = () => { ytReady = null; rej(new Error('yt')); };
-      document.head.appendChild(s);
-    });
-  }
-  return ytReady;
-}
 export function mountClip(el, v, { title = '' } = {}) {
   el.innerHTML = '';
   if (v.src === 'local') return playClip(el, v.id);
@@ -155,7 +142,7 @@ export function mountClip(el, v, { title = '' } = {}) {
     player = new YT.Player(holder, {
       videoId: v.id, width: '100%', height: '100%',
       host: 'https://www.youtube-nocookie.com',
-      playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, start, ...(end ? { end } : {}) },
+      playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0, start: Math.floor(start), ...(end ? { end: Math.ceil(end) } : {}) },
       events: {
         onReady: (e) => { e.target.mute(); e.target.playVideo(); },
         onStateChange: (e) => { if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(start, true); e.target.playVideo(); } },
