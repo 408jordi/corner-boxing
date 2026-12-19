@@ -442,3 +442,7 @@ textarea:focus, select:focus { outline: 2px solid var(--red); outline-offset: 1p
 .trim-vid video { height: 42vh; width: auto; object-fit: contain; }
 .tq-btns label.btn { cursor: pointer; }
 .clip video.chain { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.trim-yt { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; }
+.trim-yt iframe, .trim-yt > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.clip .chain { position: absolute; inset: 0; width: 100%; height: 100%; }
+.clip .chain iframe { width: 100%; height: 100%; border: 0; pointer-events: none; }
