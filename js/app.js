@@ -1,7 +1,7 @@
 // Corner — boxing coach PWA. UI layer.
 import { CATEGORIES, CATEGORY_BY_ID, PRESETS, INTENSITIES, LEVELS, ROUND_END_LINES } from './data.js';
 import { generateWorkout, itemTokens, parseComboList } from './generator.js';
-import { videoFor, keyFor, youtubeId, embedUrl, watchUrl, searchUrl } from './videos.js';
+import { videoFor, keyFor, parseVideoLink, fromStored, embedUrl, watchUrl, searchUrl, tiktokSearchUrl } from './videos.js';
 import { Engine } from './engine.js';
 import { Sound, Voice, WakeLock } from './audio.js';
 import { store, computeStats, DEFAULT_SETTINGS, startOfWeek } from './storage.js';
@@ -392,7 +392,7 @@ function startWorkout(workout) {
   function tokensVideo(tokens) {
     if (!tokens?.length) return null;
     const k = keyFor(tokens);
-    return custom()[k] ? { id: custom()[k], title: 'Your video', custom: true } : videoFor(tokens, custom());
+    return custom()[k] ? fromStored(custom()[k]) : videoFor(tokens, custom());
   }
   function roundVideo(r) {
     if (!r || r.kind !== 'combat') return null;
@@ -406,9 +406,10 @@ function startWorkout(workout) {
     if (L.vidId === v.id && !st.hidden) return;
     L.vidId = v.id; L.vidAt = Date.now();
     st.hidden = false; live.classList.add('has-coach');
+    st.classList.toggle('tall', !!v.short);
     st.innerHTML = navigator.onLine === false
       ? '<span class="stage-msg">Pro videos need an internet connection.</span>'
-      : `<iframe src="${embedUrl(v.id, { autoplay: true, mute: true, loop: true })}" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+      : `<iframe src="${embedUrl(v)}" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
          <div class="vid-cap">${esc(v.title)}</div>`;
   }
   function updateVideo() {
@@ -660,7 +661,7 @@ const tq = { tab: 'punches', id: 'p1', lib: null };
 function techVideo(item) {
   const custom = state.settings.customVideos || {};
   const key = item.exercise ? `e:${item.exercise}` : keyFor(item.tokens);
-  if (custom[key]) return { key, v: { id: custom[key], title: 'Your video', custom: true } };
+  if (custom[key]) return { key, v: fromStored(custom[key]) };
   const v = item.exercise ? null : videoFor(item.tokens, custom);
   return { key, v };
 }
@@ -689,25 +690,29 @@ async function renderTechnique(v) {
     $('#tq-name').textContent = item.name; $('#tq-sub').textContent = item.sub;
     $('#tq-tips').innerHTML = item.tips.map((t) => `<li>${esc(t)}</li>`).join('');
     const closest = vid && !vid.custom && vid.key && vid.key !== key && !item.exercise;
+    $('#tq-player').classList.toggle('tall', !!vid?.short);
     $('#tq-player').innerHTML = vid
-      ? `<iframe src="${embedUrl(vid.id, { autoplay })}" title="${esc(vid.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
-      : `<div class="stage-msg">No pro video saved for this one yet.<br>Find one on YouTube, then tap "Use my own video".</div>`;
+      ? `<iframe src="${embedUrl(vid)}" title="${esc(vid.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
+      : `<div class="stage-msg">No clip saved for this one yet.<br>Find one on TikTok or YouTube Shorts, then tap "Use my own video".</div>`;
     $('#tq-links').innerHTML = `
       ${vid ? `<div class="tq-vt">${closest ? 'Closest breakdown: ' : ''}${esc(vid.title)}</div>` : ''}
       <div class="tq-btns">
-        ${vid ? `<a class="btn btn-sm" href="${watchUrl(vid.id)}" target="_blank" rel="noopener">Open in YouTube</a>` : ''}
-        <a class="btn btn-sm" href="${searchUrl(techSearch(item))}" target="_blank" rel="noopener">More pro videos</a>
+        <a class="btn btn-sm" href="${tiktokSearchUrl(techSearch(item))}" target="_blank" rel="noopener">Find on TikTok</a>
+        <a class="btn btn-sm" href="${searchUrl(techSearch(item))}" target="_blank" rel="noopener">Find on YouTube</a>
+        ${vid ? `<a class="btn btn-sm btn-ghost" href="${watchUrl(vid)}" target="_blank" rel="noopener">Open original</a>` : ''}
         <button class="btn btn-sm" id="tq-own">${(state.settings.customVideos || {})[key] ? 'Change my video' : 'Use my own video'}</button>
         ${(state.settings.customVideos || {})[key] ? '<button class="btn btn-sm btn-ghost" id="tq-reset">Reset</button>' : ''}
       </div>`;
     $('#tq-own').onclick = () => sheet(`<h2>Use my own video</h2>
-      <p class="muted" style="margin:6px 0 12px">Paste a YouTube link for <b>${esc(item.name)}</b>. It replaces the default here and in same-combo rounds.</p>
-      <input id="own-url" type="url" inputmode="url" placeholder="https://youtu.be/…" style="width:100%;min-height:48px;border-radius:14px;background:var(--bg-2);border:1px solid var(--line);padding:0 14px">
+      <p class="muted" style="margin:6px 0 12px">Paste a TikTok, YouTube Shorts or YouTube link for <b>${esc(item.name)}</b>. It replaces the default here and during training.</p>
+      <input id="own-url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@…/video/…" style="width:100%;min-height:48px;border-radius:14px;background:var(--bg-2);border:1px solid var(--line);padding:0 14px">
       <button class="btn btn-primary btn-block btn-lg" id="own-save" style="margin-top:14px">Save</button>`, (bd, close) => {
       $('#own-url', bd).focus();
-      $('#own-save', bd).onclick = () => {
-        const id = youtubeId($('#own-url', bd).value);
-        if (!id) { toast('That doesn’t look like a YouTube link'); return; }
+      $('#own-save', bd).onclick = async () => {
+        const btn = $('#own-save', bd); btn.disabled = true; btn.textContent = 'Checking link…';
+        const id = await parseVideoLink($('#own-url', bd).value);
+        btn.disabled = false; btn.textContent = 'Save';
+        if (!id) { toast('Couldn’t read that link. Use the full TikTok or YouTube address.', 3200); return; }
         saveSettings({ customVideos: { ...(state.settings.customVideos || {}), [key]: id } });
         close(); show(false); toast('Video saved');
       };
@@ -812,7 +817,7 @@ function renderSettings(v) {
       <button class="btn btn-block btn-ghost btn-danger" id="d-clear" style="margin-top:10px">Clear history</button>
       <button class="btn btn-block btn-ghost" id="d-reset" style="margin-top:4px">Reset settings</button>
     </div>
-    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.3<br>Works offline once installed.</p>
+    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.4<br>Works offline once installed.</p>
   `;
   // voices
   const sel = $('#s-voice');

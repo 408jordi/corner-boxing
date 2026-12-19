@@ -430,3 +430,8 @@ textarea:focus, select:focus { outline: 2px solid var(--red); outline-offset: 1p
 .tq-meta span { font-size: 13px; color: var(--muted); font-weight: 600; }
 .tq-vt { margin-top: 8px; font-size: 13px; color: #cfcfd5; }
 .tq-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* vertical short clips */
+.vid-stage.tall { aspect-ratio: 9 / 16; }
+#live.has-coach .vid-stage.tall { max-height: 42vh; }
+.tq-player.tall { aspect-ratio: 9 / 16; width: auto; height: min(62vh, 560px); margin: 0 auto; }
+.stage iframe { pointer-events: none; }

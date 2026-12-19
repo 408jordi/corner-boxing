@@ -1,51 +1,78 @@
-// Pro video library: real coaches and fighters breaking down each punch, defence move and combo.
-// Videos are YouTube embeds (they need internet). Anyone can swap a video for their own link
-// in the Technique tab; custom links are saved in settings.customVideos by key.
+// Pro clip library: short vertical clips (YouTube Shorts) of each punch, defence move and combo,
+// played muted, looping, with the player controls hidden. They need internet.
+// Anyone can swap a clip for their own YouTube, Shorts or TikTok link in the Technique tab;
+// custom links are saved in settings.customVideos by key as "yt:<id>" or "tt:<id>".
 
 // Key format: 'p1'..'p6', 'p3b' (body), 'd:slip', 'm:Pivot', 'c:1-2-3'.
+const S = (id, title) => ({ id, title, src: 'yt', short: true });
+const W = (id, title) => ({ id, title, src: 'yt', short: false });
 export const VIDEOS = {
-  p1: { id: '71nmi6nGcrY', title: 'How to throw the perfect jab' },
-  p2: { id: 'sK-6Ujp3KYY', title: 'How to throw the perfect cross (2)' },
-  p3: { id: 'b5fRvKsv2jY', title: 'How to throw the lead hook' },
-  p4: { id: 'GgDyIBjMY-I', title: 'How to throw the proper rear hook' },
-  p5: { id: 'zl2bZwxM_ws', title: 'How to throw the lead uppercut' },
-  p6: { id: 'eBxn21FtqPg', title: 'The correct way to throw an uppercut' },
-  p3b: { id: 'B5xw_5Ff6C4', title: 'Lead hook to the body' },
-  p4b: { id: 'KAF-9TQBg-U', title: 'Rear hook to the body' },
-  'd:slip': { id: 'wvlANPsnLv8', title: 'How to slip punches like a pro' },
-  'd:slipslip': { id: 'wvlANPsnLv8', title: 'How to slip punches like a pro' },
-  'd:roll': { id: 'UZLsijxeaqQ', title: 'How to bob and weave' },
-  'd:rollroll': { id: 'UZLsijxeaqQ', title: 'How to bob and weave' },
-  'd:duck': { id: 'UZLsijxeaqQ', title: 'How to bob and weave' },
-  'm:Pivot': { id: '1VpL5btw_HI', title: 'How to pivot' },
-  'm:Pivot left': { id: '1VpL5btw_HI', title: 'How to pivot' },
-  'm:Pivot right': { id: '1VpL5btw_HI', title: 'How to pivot' },
-  'm:Angle out': { id: 'TSyV2i56BFA', title: 'How to pivot and get angles' },
-  'm:Step in': { id: 'Q3siDY1a6PI', title: 'Boxing stance and footwork' },
-  'm:Step back': { id: 'Q3siDY1a6PI', title: 'Boxing stance and footwork' },
-  'm:Move around': { id: 'Q3siDY1a6PI', title: 'Boxing stance and footwork' },
-  'c:1-2': { id: 'vyTaKpylOcU', title: 'How to throw a 1-2' },
-  'c:1-1-2': { id: 'dJ-12vESC6I', title: 'Jab, jab, cross' },
-  'c:1-2-3': { id: 'i-UfIwFKYQ4', title: 'How to throw the 1-2-3' },
-  'c:1-2-3-2': { id: 'LKxMYyHIpH8', title: 'Basic punch combo 1-2-3-2' },
-  'c:1-1-2-3': { id: 'k64_uD6u4ag', title: 'Jab, jab, cross, hook breakdown' },
-  'c:2-3-2': { id: 'ECgDCE7mwCE', title: 'The 2-3-2 with footwork' },
+  p1: S('G6ByRclVrmc', 'The jab'),
+  p2: S('kQhk8kOYAoQ', 'The right cross'),
+  p3: S('-R383f95Lpc', 'The lead hook'),
+  p4: S('QyeMMHhpW1s', 'The rear hook'),
+  p5: S('T6ge-COod2k', 'The uppercut'),
+  p6: S('T6ge-COod2k', 'The uppercut'),
+  p3b: S('B5xw_5Ff6C4', 'Lead hook to the body'),
+  p4b: W('KAF-9TQBg-U', 'Rear hook to the body'),
+  'd:slip': S('7e6_8Nom3d8', 'Slip and counter'),
+  'd:slipslip': S('7e6_8Nom3d8', 'Slip and counter'),
+  'd:roll': S('HkCw5Pft1Nk', 'Bob and weave'),
+  'd:rollroll': S('HkCw5Pft1Nk', 'Bob and weave'),
+  'd:duck': S('3jH3ZaJbwWQ', 'Slip and roll'),
+  'm:Pivot': S('Z6VI4KDRmng', 'Pivot'),
+  'm:Pivot left': S('Z6VI4KDRmng', 'Pivot'),
+  'm:Pivot right': S('Z6VI4KDRmng', 'Pivot'),
+  'c:1-2': S('tZLdysZEhq8', '1-2 · Jab, cross'),
+  'c:1-1-2': S('UsL8kN06KrA', '1-1-2 · Jab, jab, cross'),
+  'c:1-2-3': S('REoImtOx--Q', '1-2-3 · Jab, cross, hook'),
+  'c:1-3-2': S('aZ58CspEU9w', '1-3-2 · Jab, hook, cross'),
+  'c:1-1-2-3': S('gNX3IA4Ag1Y', '1-1-2-3 · Jab, jab, cross, hook'),
+  'c:1-2-3-5': S('s3uVw1-Y6NA', '1-2-3-5 · Jab, cross, hook, uppercut'),
+  'c:1-5-3-2': S('FaRfAnPLrw4', '1-5-3-2 · Jab, uppercut, hook, cross'),
+  'c:1-1-2-3-5': S('bIpQUla2Xck', '1-1-2-3-5 · Five-punch combo'),
+  'c:1-6-3': S('Tq0BYu9TSRQ', '1-6-3 · Jab, uppercut, hook'),
+  'c:2-3-2': S('ECgDCE7mwCE', '2-3-2 · Cross, hook, cross'),
+  'c:3-2-3': S('i2GlhlfHE98', '3-2-3 · Hook, cross, hook'),
+  'c:1-2-3-2': W('LKxMYyHIpH8', '1-2-3-2 · Jab, cross, hook, cross'),
 };
 
-// Turn a pasted YouTube link (watch, youtu.be, shorts, embed) into a video id.
-export function youtubeId(url) {
+// Punch-only combos that have their own clip (used to pick same-combo rounds).
+export const CLIP_COMBOS = Object.keys(VIDEOS).filter((k) => k.startsWith('c:')).map((k) => k.slice(2).split('-').map(Number));
+
+// Pasted link -> "yt:<id>" / "tt:<id>", or null. TikTok short links (tiktok.com/t/…, vm.tiktok.com)
+// are resolved with TikTok's public oEmbed endpoint.
+export async function parseVideoLink(url) {
   const s = String(url || '').trim();
-  if (/^[\w-]{11}$/.test(s)) return s;
-  const m = s.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);
-  return m ? m[1] : null;
+  if (/^[\w-]{11}$/.test(s)) return `yt:${s}`;
+  const yt = s.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);
+  if (yt) return `yt:${yt[1]}`;
+  const tt = s.match(/tiktok\.com\/.*?(?:video|v|embed(?:\/v2)?|player\/v1)\/(\d{8,})/);
+  if (tt) return `tt:${tt[1]}`;
+  if (/tiktok\.com\//.test(s)) {
+    try {
+      const r = await fetch(`https://www.tiktok.com/oembed?url=${encodeURIComponent(s)}`);
+      const j = await r.json();
+      const id = String(j.html || '').match(/data-video-id="(\d+)"/)?.[1] || String(j.embed_product_id || '');
+      if (/^\d{8,}$/.test(id)) return `tt:${id}`;
+    } catch { /* fall through */ }
+  }
+  return null;
+}
+
+// Stored custom value -> video object. Old saves are a bare YouTube id.
+export function fromStored(v) {
+  if (!v) return null;
+  const [src, id] = v.includes(':') ? v.split(':') : ['yt', v];
+  return { id, src, short: true, title: 'Your video', custom: true };
 }
 
 const comboKey = (tokens) => `c:${tokens.map((t) => t.replace(/^p/, '')).join('-')}`;
 
-// Best video for a list of action tokens (e.g. ['p1','p2','p3']).
-// Exact combo first, then the longest combo the sequence starts with, then the first move in it.
+// Best clip for a list of action tokens (e.g. ['p1','p2','p3']).
+// Exact combo first, then the longest combo the sequence starts with, then a single move in it.
 export function videoFor(tokens, custom = {}) {
-  const get = (k) => (custom[k] ? { id: custom[k], title: 'Your video', key: k, custom: true } : VIDEOS[k] ? { ...VIDEOS[k], key: k } : null);
+  const get = (k) => (custom[k] ? { ...fromStored(custom[k]), key: k } : VIDEOS[k] ? { ...VIDEOS[k], key: k } : null);
   if (!tokens?.length) return null;
   const punches = tokens.every((t) => /^p[1-6]$/.test(t));
   if (tokens.length > 1 && punches) {
@@ -67,12 +94,17 @@ export function keyFor(tokens) {
   return tokens.every((t) => /^p[1-6]b?$/.test(t)) ? comboKey(tokens) : `c:${tokens.join('-')}`;
 }
 
-export function embedUrl(id, { autoplay = false, mute = false, loop = false } = {}) {
-  const q = new URLSearchParams({ playsinline: '1', rel: '0', modestbranding: '1' });
+// Embed URL: muted autoplay loop with the player chrome hidden as far as each site allows.
+export function embedUrl(v, { autoplay = true, mute = true } = {}) {
+  if (v.src === 'tt') {
+    const q = new URLSearchParams({ loop: '1', autoplay: autoplay ? '1' : '0', muted: mute ? '1' : '0', controls: '0', progress_bar: '0', play_button: '0', volume_control: '0', fullscreen_button: '0', timestamp: '0', music_info: '0', description: '0', rel: '0', native_context_menu: '0', closed_caption: '0' });
+    return `https://www.tiktok.com/player/v1/${v.id}?${q}`;
+  }
+  const q = new URLSearchParams({ playsinline: '1', rel: '0', controls: '0', disablekb: '1', fs: '0', iv_load_policy: '3', modestbranding: '1', loop: '1', playlist: v.id });
   if (autoplay) q.set('autoplay', '1');
   if (mute) q.set('mute', '1');
-  if (loop) { q.set('loop', '1'); q.set('playlist', id); }
-  return `https://www.youtube-nocookie.com/embed/${id}?${q}`;
+  return `https://www.youtube-nocookie.com/embed/${v.id}?${q}`;
 }
-export const watchUrl = (id) => `https://www.youtube.com/watch?v=${id}`;
-export const searchUrl = (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+export const watchUrl = (v) => (v.src === 'tt' ? `https://www.tiktok.com/embed/v2/${v.id}` : v.short ? `https://www.youtube.com/shorts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`);
+export const searchUrl = (q) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${q} shorts`)}`;
+export const tiktokSearchUrl = (q) => `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`;

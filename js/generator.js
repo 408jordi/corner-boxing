@@ -3,6 +3,7 @@ import {
   PUNCHES, DEFENSE, MOVES, CLASSIC_COMBOS, CATEGORY_BY_ID, FOCI, EXERCISES,
   MOTIVATION, LEVELS,
 } from './data.js';
+import { CLIP_COMBOS } from './videos.js';
 
 // ---------- RNG ----------
 export function mulberry32(seed) {
@@ -412,7 +413,10 @@ export function generateWorkout(cfg, settings = {}, seed = (Date.now() ^ (Math.r
     if (mode === 'mine') { let i = 0; drillNext = () => mine[i++ % mine.length]; } else {
       const L = LEVEL[level];
       const maxLen = Math.max(2, L.len[1] + INTENSITY[cfg.intensity].lenAdj);
-      const pool = CLASSIC_COMBOS.filter((c) => c.length >= 2 && c.length <= maxLen);
+      // prefer combos that have their own pro clip, so the video matches the round exactly
+      const fits = (c) => c.length >= 2 && c.length <= maxLen;
+      const clips = CLIP_COMBOS.filter(fits);
+      const pool = clips.length >= 3 ? clips : CLASSIC_COMBOS.filter(fits);
       const bag = makeBag(rng, pool);
       drillNext = () => bag().map((n) => punchItem(n));
     }

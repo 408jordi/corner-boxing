@@ -43,11 +43,11 @@ Fixed routines with timed holds, spoken cues, "switch sides" calls and a heads-u
 - **Same combo**: each shadow or heavy bag round drills one combo for the whole round, a different one each round.
 - **My combos**: type your own list, e.g. `1-2-3, 1-1-2, 1-2 slip 2`. Each round drills the next one. Use 1-6, add `b` for body (`2b`), plus slip, roll, duck, block, parry, catch, pull.
 
-## Pro videos
-- The 3D boxer is gone. Technique tab is now a video library: YouTube breakdowns by boxing coaches and fighters for each punch, slips, bob and weave, pivots and the main combos.
-- During shadow, bag, defense and footwork rounds a pro video plays (muted, looping; needs internet). Same-combo rounds keep that combo's video all round; mixed rounds follow the calls, switching at most every 15 seconds.
-- If a combo has no exact video, the closest one is shown (e.g. 1-2-3 for 1-2-3-4). "More pro videos" opens a YouTube search; "Use my own video" saves any YouTube link for that move or combo.
-- Video list lives in js/videos.js.
+## Pro clips
+- The Technique tab and training show short vertical clips (YouTube Shorts) of each punch, slip, bob and weave, pivot and many combos. They play muted, on loop, with the player controls hidden. Needs internet.
+- Same-combo rounds pick combos that have their own clip, so the video matches the round. Mixed rounds follow the calls, switching at most every 15 seconds.
+- No exact clip? The closest one shows. "Find on TikTok" / "Find on YouTube" search for one, and "Use my own video" saves any TikTok, Shorts or YouTube link for that move or combo.
+- Clip list lives in js/videos.js.
 
 ## Files
 index.html · css/app.css · js/ (app, plan, generator, engine, audio, storage, data, technique, videos) · sw.js (offline) · manifest.webmanifest · icons/
