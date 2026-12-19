@@ -1,7 +1,8 @@
 // Corner — boxing coach PWA. UI layer.
 import { CATEGORIES, CATEGORY_BY_ID, PRESETS, INTENSITIES, LEVELS, ROUND_END_LINES } from './data.js';
 import { generateWorkout, itemTokens, parseComboList } from './generator.js';
-import { videoFor, keyFor, parseVideoLink, fromStored, embedUrl, watchUrl, searchUrl, tiktokSearchUrl } from './videos.js';
+import { clipKeys, clipsReady, saveClip, deleteClip } from './clips.js';
+import { videoFor, keyFor, parseVideoLink, fromStored, mountClip, watchUrl, searchUrl, tiktokSearchUrl } from './videos.js';
 import { Engine } from './engine.js';
 import { Sound, Voice, WakeLock } from './audio.js';
 import { store, computeStats, DEFAULT_SETTINGS, startOfWeek } from './storage.js';
@@ -96,6 +97,7 @@ function setRangeFill(input) {
 const views = { home: renderHome, train: renderTrain, technique: renderTechnique, history: renderHistory, settings: renderSettings };
 function route() {
   const name = (location.hash || '#home').slice(1).split('?')[0];
+  if (name !== 'technique') { tq.stopClip?.(); tq.stopClip = null; }
   const fn = views[name] || renderHome;
   $$('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === (views[name] ? name : 'home')));
   const v = $('#view');
@@ -223,6 +225,22 @@ function openPlanDay(id) {
   w.title = d.title; w.plan = d.id;
   state.preview = w;
   go('train');
+}
+
+// Custom clips: your own recorded clips first, then pasted links. Built-in YouTube clips are used
+// only when settings.ytClips is on.
+function customMap() {
+  const m = { ...(state.settings.customVideos || {}) };
+  clipKeys.forEach((k) => { m[k] = `local:${k}`; });
+  return m;
+}
+function resolveVideo(tokens) {
+  if (!tokens?.length) return null;
+  const custom = customMap();
+  const k = keyFor(tokens);
+  const v = custom[k] ? fromStored(custom[k]) : videoFor(tokens, custom);
+  if (v && !v.custom && !state.settings.ytClips) return null;
+  return v;
 }
 
 // ---------- TRAIN ----------
@@ -388,12 +406,7 @@ function startWorkout(workout) {
   state.live = L;
   // ----- pro video: in every combo mode. Drill rounds keep one video; mixed rounds follow the calls,
   // switching at most every 15 s so a clip is watchable. Exercise rounds hide it.
-  const custom = () => state.settings.customVideos || {};
-  function tokensVideo(tokens) {
-    if (!tokens?.length) return null;
-    const k = keyFor(tokens);
-    return custom()[k] ? fromStored(custom()[k]) : videoFor(tokens, custom());
-  }
+  const tokensVideo = resolveVideo;
   function roundVideo(r) {
     if (!r || r.kind !== 'combat') return null;
     if (r.drill) return tokensVideo(itemTokens(r.drill));
@@ -402,15 +415,17 @@ function startWorkout(workout) {
   }
   function showVideo(v) {
     const st = $('#lv-stage'); if (!st) return;
-    if (!v) { if (!st.hidden) { st.hidden = true; st.innerHTML = ''; L.vidId = null; live.classList.remove('has-coach'); } return; }
+    if (!v) { if (!st.hidden) { L.stopClip?.(); L.stopClip = null; st.hidden = true; st.innerHTML = ''; L.vidId = null; live.classList.remove('has-coach'); } return; }
     if (L.vidId === v.id && !st.hidden) return;
     L.vidId = v.id; L.vidAt = Date.now();
     st.hidden = false; live.classList.add('has-coach');
     st.classList.toggle('tall', !!v.short);
-    st.innerHTML = navigator.onLine === false
-      ? '<span class="stage-msg">Pro videos need an internet connection.</span>'
-      : `<iframe src="${embedUrl(v)}" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
-         <div class="vid-cap">${esc(v.title)}</div>`;
+    L.stopClip?.(); L.stopClip = null;
+    if (navigator.onLine === false && v.src !== 'local') { st.innerHTML = '<span class="stage-msg">YouTube clips need an internet connection.</span>'; return; }
+    const box = document.createElement('div'); box.className = 'clip';
+    st.innerHTML = ''; st.appendChild(box);
+    st.insertAdjacentHTML('beforeend', `<div class="vid-cap">${esc(v.title)}</div>`);
+    L.stopClip = mountClip(box, v, { title: esc(v.title) });
   }
   function updateVideo() {
     if (engine.finished) return;
@@ -586,6 +601,7 @@ function finish(completed) {
   const L = state.live; if (!L) return;
   const e = L.engine;
   clearInterval(L.loop);
+  L.stopClip?.(); L.stopClip = null;
   document.removeEventListener('keydown', L.keys);
   wake.release();
   sound.bellEnd();
@@ -659,10 +675,10 @@ document.addEventListener('visibilitychange', () => {
 // ---------- TECHNIQUE LIBRARY (pro videos) ----------
 const tq = { tab: 'punches', id: 'p1', lib: null };
 function techVideo(item) {
-  const custom = state.settings.customVideos || {};
+  const custom = customMap();
   const key = item.exercise ? `e:${item.exercise}` : keyFor(item.tokens);
   if (custom[key]) return { key, v: fromStored(custom[key]) };
-  const v = item.exercise ? null : videoFor(item.tokens, custom);
+  const v = item.exercise ? null : resolveVideo(item.tokens);
   return { key, v };
 }
 function techSearch(item) {
@@ -670,7 +686,36 @@ function techSearch(item) {
   if (item.id.startsWith('c-')) return `${item.label} boxing combo`;
   return `${item.name} boxing technique`;
 }
+// Pick start/end of a recorded or camera-roll video, then save it on this device.
+function openTrimSheet(file, key, name, done) {
+  const url = URL.createObjectURL(file);
+  sheet(`<h2>Trim your clip</h2>
+    <p class="muted" style="margin:6px 0 12px">Keep just <b>${esc(name)}</b>. It loops between the two points.</p>
+    <div class="trim-vid"><video id="tr-v" src="${url}" muted playsinline autoplay loop></video></div>
+    <div class="field"><label>Start <output id="tr-so">0.0s</output></label><input type="range" id="tr-s" min="0" max="1" step="0.1" value="0"></div>
+    <div class="field"><label>End <output id="tr-eo">0.0s</output></label><input type="range" id="tr-e" min="0" max="1" step="0.1" value="1"></div>
+    <button class="btn btn-primary btn-block btn-lg" id="tr-save" style="margin-top:14px">Save clip</button>`, (bd, close) => {
+    const v = $('#tr-v', bd); const si = $('#tr-s', bd); const ei = $('#tr-e', bd);
+    const upd = () => { $('#tr-so', bd).textContent = `${(+si.value).toFixed(1)}s`; $('#tr-eo', bd).textContent = `${(+ei.value).toFixed(1)}s`; [si, ei].forEach(setRangeFill); };
+    v.addEventListener('loadedmetadata', () => {
+      const d = Math.max(0.5, v.duration || 1);
+      si.max = ei.max = d.toFixed(1); ei.value = Math.min(d, 8).toFixed(1); upd();
+    });
+    v.addEventListener('timeupdate', () => { if (v.currentTime >= +ei.value || v.currentTime < +si.value - 0.2) v.currentTime = +si.value; });
+    si.oninput = () => { if (+si.value > +ei.value - 0.3) si.value = Math.max(0, +ei.value - 0.3); v.currentTime = +si.value; upd(); };
+    ei.oninput = () => { if (+ei.value < +si.value + 0.3) ei.value = +si.value + 0.3; v.currentTime = Math.max(+si.value, +ei.value - 1); upd(); };
+    $('#tr-save', bd).onclick = async () => {
+      const btn = $('#tr-save', bd); btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        await saveClip(key, { blob: file, type: file.type, start: +si.value, end: +ei.value >= +ei.max ? 0 : +ei.value, savedAt: Date.now() });
+        close(); URL.revokeObjectURL(url); done(); toast('Clip saved. It plays here and during training.');
+      } catch { btn.disabled = false; btn.textContent = 'Save clip'; toast('Couldn’t save the clip. Your phone may be low on storage.', 3200); }
+    };
+  });
+}
+
 async function renderTechnique(v) {
+  await clipsReady;
   if (!tq.lib) tq.lib = (await import('./technique.js')).techniqueLibrary();
   const lib = tq.lib;
   const tab = lib.find((t) => t.id === tq.tab) || lib[0];
@@ -691,19 +736,25 @@ async function renderTechnique(v) {
     $('#tq-tips').innerHTML = item.tips.map((t) => `<li>${esc(t)}</li>`).join('');
     const closest = vid && !vid.custom && vid.key && vid.key !== key && !item.exercise;
     $('#tq-player').classList.toggle('tall', !!vid?.short);
-    $('#tq-player').innerHTML = vid
-      ? `<iframe src="${embedUrl(vid)}" title="${esc(vid.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
-      : `<div class="stage-msg">No clip saved for this one yet.<br>Find one on TikTok or YouTube Shorts, then tap "Use my own video".</div>`;
+    tq.stopClip?.(); tq.stopClip = null;
+    if (vid) { const box = document.createElement('div'); box.className = 'clip'; $('#tq-player').innerHTML = ''; $('#tq-player').appendChild(box); tq.stopClip = mountClip(box, vid, { title: esc(vid.title) }); }
+    else $('#tq-player').innerHTML = `<div class="stage-msg">No clip for this one yet.<br>Tap "Add my clip" to record one or pick it from your camera roll.</div>`;
+    const hasClip = clipKeys.has(key);
+    const hasLink = !!(state.settings.customVideos || {})[key];
     $('#tq-links').innerHTML = `
-      ${vid ? `<div class="tq-vt">${closest ? 'Closest breakdown: ' : ''}${esc(vid.title)}</div>` : ''}
+      ${vid ? `<div class="tq-vt">${closest ? 'Closest match: ' : ''}${esc(vid.title)}${vid.src === 'local' ? ' · on this phone' : vid.src === 'yt' ? ' · YouTube (may show ads)' : ''}</div>` : ''}
       <div class="tq-btns">
+        <label class="btn btn-sm btn-primary">${hasClip ? 'Replace my clip' : 'Add my clip'}<input type="file" id="tq-file" accept="video/*" hidden></label>
+        ${hasClip ? '<button class="btn btn-sm btn-ghost" id="tq-delclip">Remove my clip</button>' : ''}
+        <button class="btn btn-sm" id="tq-own">${hasLink ? 'Change link' : 'Paste a link'}</button>
+        ${hasLink ? '<button class="btn btn-sm btn-ghost" id="tq-reset">Remove link</button>' : ''}
         <a class="btn btn-sm" href="${tiktokSearchUrl(techSearch(item))}" target="_blank" rel="noopener">Find on TikTok</a>
         <a class="btn btn-sm" href="${searchUrl(techSearch(item))}" target="_blank" rel="noopener">Find on YouTube</a>
-        ${vid ? `<a class="btn btn-sm btn-ghost" href="${watchUrl(vid)}" target="_blank" rel="noopener">Open original</a>` : ''}
-        <button class="btn btn-sm" id="tq-own">${(state.settings.customVideos || {})[key] ? 'Change my video' : 'Use my own video'}</button>
-        ${(state.settings.customVideos || {})[key] ? '<button class="btn btn-sm btn-ghost" id="tq-reset">Reset</button>' : ''}
       </div>`;
-    $('#tq-own').onclick = () => sheet(`<h2>Use my own video</h2>
+    $('#tq-file').onchange = (e) => { const f = e.target.files?.[0]; if (f) openTrimSheet(f, key, item.name, () => show()); };
+    const dc = $('#tq-delclip');
+    if (dc) dc.onclick = async () => { await deleteClip(key); show(); toast('Clip removed'); };
+    $('#tq-own').onclick = () => sheet(`<h2>Paste a link</h2>
       <p class="muted" style="margin:6px 0 12px">Paste a TikTok, YouTube Shorts or YouTube link for <b>${esc(item.name)}</b>. It replaces the default here and during training.</p>
       <input id="own-url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@…/video/…" style="width:100%;min-height:48px;border-radius:14px;background:var(--bg-2);border:1px solid var(--line);padding:0 14px">
       <button class="btn btn-primary btn-block btn-lg" id="own-save" style="margin-top:14px">Save</button>`, (bd, close) => {
@@ -714,11 +765,11 @@ async function renderTechnique(v) {
         btn.disabled = false; btn.textContent = 'Save';
         if (!id) { toast('Couldn’t read that link. Use the full TikTok or YouTube address.', 3200); return; }
         saveSettings({ customVideos: { ...(state.settings.customVideos || {}), [key]: id } });
-        close(); show(false); toast('Video saved');
+        close(); show(); toast('Link saved');
       };
     });
     const rs = $('#tq-reset');
-    if (rs) rs.onclick = () => { const cv = { ...(state.settings.customVideos || {}) }; delete cv[key]; saveSettings({ customVideos: cv }); show(false); toast('Back to the default video'); };
+    if (rs) rs.onclick = () => { const cv = { ...(state.settings.customVideos || {}) }; delete cv[key]; saveSettings({ customVideos: cv }); show(); toast('Link removed'); };
   };
   const select = (id) => {
     item = tab.items.find((i) => i.id === id) || item; tq.id = item.id;
@@ -800,7 +851,8 @@ function renderSettings(v) {
     </div>
     <div class="section card">
       <h2>Pro videos</h2>
-      <div class="toggle-row"><div><div class="t">Show pro videos during workouts</div><div class="d">A pro breaks down the combos you're throwing (needs internet)</div></div><label class="switch"><input type="checkbox" data-s="videoCoach" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
+      <div class="toggle-row"><div><div class="t">Show pro videos during workouts</div><div class="d">Plays a looping clip of the combo you're throwing</div></div><label class="switch"><input type="checkbox" data-s="videoCoach" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
+      <div class="toggle-row"><div><div class="t">Use YouTube clips as backup</div><div class="d">When you haven't added your own clip. Needs internet and YouTube may show ads.</div></div><label class="switch"><input type="checkbox" data-s="ytClips" ${s.ytClips ? 'checked' : ''}><span></span></label></div>
       <a class="btn btn-block" href="#technique" style="margin-top:14px">Open video library</a>
     </div>
     <div class="section card">
@@ -817,7 +869,7 @@ function renderSettings(v) {
       <button class="btn btn-block btn-ghost btn-danger" id="d-clear" style="margin-top:10px">Clear history</button>
       <button class="btn btn-block btn-ghost" id="d-reset" style="margin-top:4px">Reset settings</button>
     </div>
-    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.4<br>Works offline once installed.</p>
+    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v1.5<br>Works offline once installed.</p>
   `;
   // voices
   const sel = $('#s-voice');
@@ -868,6 +920,18 @@ function renderSettings(v) {
 // ---------- boot ----------
 route();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
+    // A new version took over: reload once so the new files run (never mid-workout).
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded || state.live) return;
+      reloaded = true; location.reload();
+    });
+  });
 }
 navigator.storage?.persist?.().catch(() => {});

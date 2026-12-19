@@ -43,11 +43,11 @@ Fixed routines with timed holds, spoken cues, "switch sides" calls and a heads-u
 - **Same combo**: each shadow or heavy bag round drills one combo for the whole round, a different one each round.
 - **My combos**: type your own list, e.g. `1-2-3, 1-1-2, 1-2 slip 2`. Each round drills the next one. Use 1-6, add `b` for body (`2b`), plus slip, roll, duck, block, parry, catch, pull.
 
-## Pro clips
-- The Technique tab and training show short vertical clips (YouTube Shorts) of each punch, slip, bob and weave, pivot and many combos. They play muted, on loop, with the player controls hidden. Needs internet.
-- Same-combo rounds pick combos that have their own clip, so the video matches the round. Mixed rounds follow the calls, switching at most every 15 seconds.
-- No exact clip? The closest one shows. "Find on TikTok" / "Find on YouTube" search for one, and "Use my own video" saves any TikTok, Shorts or YouTube link for that move or combo.
-- Clip list lives in js/videos.js.
+## Combo clips
+- **Your own clips (recommended)**: Technique tab → pick a move or combo → **Add my clip**. Record it or pick a video from your camera roll, drag Start/End to keep just the combo, Save. It's stored on this phone, plays muted on a loop with a plain video player (no ads, works offline), and shows during training whenever that combo is called.
+- **YouTube backup**: short YouTube clips fill in combos you haven't added yet. They need internet and YouTube may show ads. Turn them off in Settings → Pro videos → "Use YouTube clips as backup".
+- "Paste a link" still takes a TikTok / Shorts / YouTube link per move or combo.
+- Updates: the app now checks for a new version every time it opens and reloads itself (never during a workout).
 
 ## Files
 index.html · css/app.css · js/ (app, plan, generator, engine, audio, storage, data, technique, videos) · sw.js (offline) · manifest.webmanifest · icons/
