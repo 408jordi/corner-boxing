@@ -1,5 +1,5 @@
 // Offline cache for Corner. Bump VERSION when files change.
-const VERSION = 'corner-v1.7.0';
+const VERSION = 'corner-v1.7.1';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/data.js', './js/generator.js', './js/engine.js', './js/audio.js', './js/storage.js',
