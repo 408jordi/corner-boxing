@@ -4,6 +4,7 @@ import { buildStructured, daySeed, presetConfig, planBlocks } from './structure.
 import { generateWorkout, itemTokens, parseComboList } from './generator.js';
 import { clipKeys, clipsReady, saveClip, deleteClip, canChain, loadYT, setLinkLookup } from './clips.js';
 import { VIDEOS, videoFor, keyFor, parseVideoLink, fromStored, mountClip, watchUrl, searchUrl, tiktokSearchUrl } from './videos.js';
+import { COURSE, buildLesson, lessonSeconds, lessonText } from './course.js';
 import { Engine } from './engine.js';
 import { Sound, Voice, WakeLock } from './audio.js';
 import { store, computeStats, DEFAULT_SETTINGS, startOfWeek } from './storage.js';
@@ -24,7 +25,7 @@ const fmtMin = (sec) => {
   if (m < 60) return { v: m, u: 'min' };
   return { v: `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`, u: '' };
 };
-const catName = (id) => (id === 'warmup' ? 'Warm-up' : id === 'cooldown' ? 'Cool-down' : CATEGORY_BY_ID[id]?.short || id);
+const catName = (id) => (id === 'warmup' ? 'Warm-up' : id === 'cooldown' ? 'Cool-down' : id === 'lesson' ? 'Lesson' : CATEGORY_BY_ID[id]?.short || id);
 const relDay = (ts) => {
   const d = new Date(ts); const t = new Date();
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
@@ -119,9 +120,22 @@ function statTiles(st) {
   const wk = fmtMin(st.weekSec);
   return `<div class="stats">
     <div class="stat"><b>${wk.v}<small>${wk.u}</small></b><span>This week</span></div>
-    <div class="stat accent"><b>${st.streak}<small>${st.streak === 1 ? 'day' : 'days'}</small></b><span>Streak</span></div>
+    <div class="stat accent"><b>${st.daysThisWeek}<small>/${st.goal}</small></b><span>Days goal</span></div>
     <div class="stat"><b>${st.total}</b><span>Workouts</span></div>
   </div>`;
+}
+function goalLine(st) {
+  const left = st.goal - st.daysThisWeek;
+  const run = st.weekStreak > 1 ? ` ${st.weekStreak} weeks in a row.` : '';
+  if (left <= 0) return `Weekly goal done: ${st.daysThisWeek} of ${st.goal} days.${run}`;
+  return `${left} more day${left === 1 ? '' : 's'} to reach your goal of ${st.goal}. Any days count.${run}`;
+}
+const GOALS = [2, 3, 4, 5, 6, 7];
+function openGoalSheet(done) {
+  sheet(`<h2>Weekly goal</h2><p class="muted" style="margin:0 0 14px">How many days a week do you want to train? Any days count, so a rest day never sets you back.</p>
+    <div class="chips">${GOALS.map((x) => `<button class="chip" data-v="${x}" aria-pressed="${state.settings.weekGoal === x}">${x} days</button>`).join('')}</div>`, (bd, close) => {
+    $$('[data-v]', bd).forEach((b) => b.onclick = () => { saveSettings({ weekGoal: +b.dataset.v }); close(); done(); });
+  });
 }
 function weekChart(st) {
   const max = Math.max(30, ...st.week.map((d) => d.min));
@@ -133,7 +147,7 @@ function histItem(w) {
   const m = Math.round(w.durationSec / 60);
   return `<button class="hist-item" data-id="${esc(w.id)}">
     <div class="top"><span class="when">${esc(relDay(w.date))}</span><span class="dur">${m} min</span></div>
-    <div class="meta">${w.title ? `${esc(w.title)} · ` : ''}${w.roundsCompleted}/${w.totalRounds} ${w.routine ? 'blocks' : 'rounds'} · ${cap(w.intensity)} · ${cap(w.level)}</div>
+    <div class="meta">${w.title ? `${esc(w.title)} · ` : ''}${w.roundsCompleted}/${w.totalRounds} ${w.routine ? 'blocks' : 'rounds'}${w.score ? ` · ${w.score} circuits` : ''}${w.effort != null ? ` · Effort ${w.effort}/10` : ''} · ${cap(w.intensity)} · ${cap(w.level)}</div>
     <div class="tags">${w.categories.map((c) => `<span class="tag">${esc(catName(c))}</span>`).join('')}<span class="tag int-${esc(w.intensity)}">${cap(w.intensity)}</span>${w.completed ? '' : '<span class="tag partial">Ended early</span>'}</div>
     ${w.notes ? `<div class="note">${esc(w.notes)}</div>` : ''}
   </button>`;
@@ -141,7 +155,7 @@ function histItem(w) {
 
 function renderHome(v) {
   const hist = store.getHistory();
-  const st = computeStats(hist);
+  const st = computeStats(hist, state.settings.weekGoal);
   const h = new Date().getHours();
   const greet = h < 5 ? 'Late session' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   const c = state.config;
@@ -152,7 +166,12 @@ function renderHome(v) {
     ${presetHero(HOME_PRESET, greet)}
     ${weekPlanSection(hist)}
     <div class="section">${statTiles(st)}</div>
-    <div class="section card"><h2 style="display:flex;justify-content:space-between">This week <small class="muted" style="font-family:var(--font);text-transform:none;letter-spacing:0;font-size:13px">${st.weekCount} session${st.weekCount === 1 ? '' : 's'}</small></h2>${weekChart(st)}</div>
+    <div class="section card"><h2 style="display:flex;justify-content:space-between">This week <small class="muted" style="font-family:var(--font);text-transform:none;letter-spacing:0;font-size:13px">${st.weekCount} session${st.weekCount === 1 ? '' : 's'}</small></h2>${weekChart(st)}
+      <div class="goal-row"><span>${goalLine(st)}</span><button class="btn btn-sm" id="goal">Change goal</button></div></div>
+    <div class="section"><h2>Quick formats <small>No equipment</small></h2>
+      <div class="presets three">${Object.values(STRUCTURED_PRESETS).filter((p) => p.formatLabel).map((p) => `<button class="preset" data-format="${p.id}"><b>${esc(p.name)}</b><span>${esc(p.blurb)}</span></button>`).join('')}</div>
+    </div>
+    ${courseSection()}
     <div class="section"><h2>Guided stretch <small>Timed, voice-led</small></h2>
       <div class="presets">${Object.values(ROUTINES).map((r) => `<button class="preset routine" data-routine="${r.id}"><b>${esc(r.name)}</b><span>${Math.round(routineSeconds(r) / 60)} min · ${esc(r.short)}</span></button>`).join('')}</div>
     </div>
@@ -164,6 +183,9 @@ function renderHome(v) {
     ${isIOS && !standalone ? `<div class="section card"><h3>Install on your iPhone</h3><p class="muted" style="margin:6px 0 0">Tap the <b>Share</b> button in Safari, then <b>Add to Home Screen</b>. Corner opens full screen and works offline.</p></div>` : ''}
   `;
   bindPresetHero(HOME_PRESET, v);
+  bindCourse(v);
+  $('#goal').onclick = () => openGoalSheet(() => { const y = window.scrollY; renderHome(v); window.scrollTo(0, y); });
+  $$('[data-format]', v).forEach((b) => b.onclick = () => { state.preview = buildPreset(b.dataset.format); go('train'); });
   $('#quick').onclick = () => { state.preview = generateWorkout(state.config, state.settings); go('train'); };
   $$('[data-preset]', v).forEach((b) => b.onclick = () => {
     const p = PRESETS.find((x) => x.id === b.dataset.preset);
@@ -179,7 +201,10 @@ function renderHome(v) {
 
 // ---------- STRUCTURED PRESETS ----------
 const HOME_PRESET = 'jordi';
-const getPresetCfg = (id) => presetConfig(id, store.getPreset(id));
+// Stance is one setting for the whole app (older saves kept it inside the preset).
+const stance = () => state.settings.stance || store.getPreset(HOME_PRESET).stance || 'orthodox';
+const getPresetCfg = (id) => ({ ...presetConfig(id, store.getPreset(id)), stance: stance() });
+const TUNE = { '-2': 'Easier', '-1': 'A bit easier', 0: 'Normal', 1: 'A bit harder', 2: 'Harder' };
 const buildPreset = (id, seed = daySeed(store.getRecent())) => buildStructured(id, getPresetCfg(id), state.settings, store.getRecent(), seed);
 const flip = (list, x) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
@@ -193,9 +218,11 @@ function presetHero(id, greet) {
       <div class="chips" id="h-min">${P.minutes.map((m) => chip(`data-min="${m}"`, c.totalMin === m, `${m} min`)).join('')}</div>
       <div class="chips" id="h-tog">
         ${EASY_AREAS.filter((a) => P.toggles.includes(a.id)).map((a) => chip(`data-easy="${a.id}"`, c.easy.includes(a.id), a.name)).join('')}
+        ${chip('data-quiet', state.settings.quiet, 'Quiet, no jumping')}
         ${GEAR.map((g) => chip(`data-gear="${g.id}"`, c.gear.includes(g.id), g.name)).join('')}
       </div>
       ${c.easy.length ? `<div class="hint">${esc(EASY_AREAS.filter((a) => c.easy.includes(a.id)).map((a) => a.note).join(' '))} Stop if anything hurts.</div>` : ''}
+      ${state.settings.adjust ? `<div class="hint">${TUNE[state.settings.adjust]} than normal, from your last ratings.</div>` : ''}
       <button class="btn btn-primary btn-block btn-lg" id="h-start">${icon.play} Start workout</button>
       <div class="hero-links"><button class="btn btn-sm" id="h-see">See workout</button><button class="btn btn-sm" id="h-more">More options</button></div>
     </div>`;
@@ -210,6 +237,7 @@ function bindPresetHero(id, v) {
   $$('[data-min]', v).forEach((b) => b.onclick = () => change({ totalMin: +b.dataset.min }));
   $$('[data-easy]', v).forEach((b) => b.onclick = () => change({ easy: flip(c.easy, b.dataset.easy) }));
   $$('[data-gear]', v).forEach((b) => b.onclick = () => change({ gear: flip(c.gear, b.dataset.gear) }));
+  $('[data-quiet]', v).onclick = () => { saveSettings({ quiet: !state.settings.quiet }); change({}); };
   $('#h-start').onclick = () => startWorkout(buildPreset(id));
   $('#h-see').onclick = () => { state.preview = buildPreset(id); go('train'); };
   $('#h-more').onclick = () => openPresetSheet(id, () => change({}));
@@ -228,7 +256,7 @@ function openPresetSheet(id, done) {
     <div class="field" id="p-every" ${c.water ? '' : 'hidden'}><div class="label">Water break every</div>${opts('waterEvery', [2, 3, 4, 5], (x) => `${x} rounds`)}</div>
     <button class="btn btn-primary btn-block btn-lg" id="p-done" style="margin-top:20px">Done</button>
     <button class="btn btn-block btn-ghost" id="p-reset" style="margin-top:4px">Back to defaults</button>`, (bd, close) => {
-    const save = (patch) => { store.savePreset(id, { ...getPresetCfg(id), ...patch }); done(); };
+    const save = (patch) => { if (patch.stance) saveSettings({ stance: patch.stance }); store.savePreset(id, { ...getPresetCfg(id), ...patch }); done(); };
     $$('[data-k]', bd).forEach((g) => g.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       $$('button', g).forEach((x) => x.setAttribute('aria-pressed', x === b));
@@ -240,29 +268,72 @@ function openPresetSheet(id, done) {
   });
 }
 
+// EMOM, AMRAP and Tabata show one row per set, not one per interval.
+function formatRow(w, i) {
+  const r = w.rounds[i];
+  if (w.rounds[i - 1]?.set === r.set) return '';
+  const all = w.rounds.filter((x) => x.set === r.set);
+  const names = r.moves ? r.moves.map((m) => m.name) : [...new Set(all.map((x) => x.exercises[0].name))];
+  const how = { tabata: `${all.length} × ${fmtLen(r.dur)}, taking turns`, emom: 'One move each minute', amrap: 'Loop until time runs out' }[r.fmt];
+  const sec = all.reduce((t, x) => t + x.dur + x.restAfter, 0) - all[all.length - 1].restAfter;
+  return `<div class="round-row combat"><div class="n">${r.set + 1}</div><div style="min-width:0"><div class="t">${esc(names.join(', '))}</div><div class="s wrap">${how}</div></div><div class="d">${fmtLen(sec)}</div></div>
+    ${all[all.length - 1].restAfter ? `<div class="rest-row">Rest ${fmtLen(all[all.length - 1].restAfter)}</div>` : ''}`;
+}
+
 function renderStructuredPreview(v) {
   const w = state.preview; const c = w.config;
+  const P = STRUCTURED_PRESETS[w.preset];
   const badge = { mobility: 'M', warmup: 'W', cooldown: 'C' };
   v.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">Your workout</div><h1>${esc(w.title)}</h1></div><button class="btn btn-sm" id="edit">Back</button></div>
     <div class="plan-head">
       <div class="stat"><b>${Math.round(w.totalSec / 60)}<small>min</small></b><span>Total</span></div>
-      <div class="stat accent"><b>${w.roundCount}</b><span>Rounds</span></div>
-      <div class="stat"><b>${fmtLen(c.roundSec)}</b><span>Rest ${fmtLen(c.restSec)}</span></div>
+      <div class="stat accent"><b>${w.roundCount}</b><span>${P.formatLabel || 'Rounds'}</span></div>
+      <div class="stat"><b>${fmtLen(P.formatLabel ? w.layout.dur : c.roundSec)}</b><span>${P.formatLabel && !c.restSec ? 'Each' : `Rest ${fmtLen(c.restSec)}`}</span></div>
     </div>
-    <p class="muted" style="margin:0 0 14px;font-size:14px">Starts light and builds. ${c.easy.length ? `${esc(EASY_AREAS.filter((a) => c.easy.includes(a.id)).map((a) => a.note).join(' '))} ` : ''}Stop if anything hurts.</p>
-    <div class="rounds structured">${w.rounds.map((r, i) => `
+    ${P.formatLabel ? `<div class="chips" style="margin-bottom:12px">${P.minutes.map((m) => `<button class="chip" data-pmin="${m}" aria-pressed="${c.totalMin === m}">${m} min</button>`).join('')}
+      ${EASY_AREAS.filter((a) => P.toggles.includes(a.id)).map((a) => `<button class="chip" data-peasy="${a.id}" aria-pressed="${c.easy.includes(a.id)}">${esc(a.name)}</button>`).join('')}
+      <button class="chip" data-pquiet aria-pressed="${state.settings.quiet}">Quiet, no jumping</button></div>` : ''}
+    <p class="muted" style="margin:0 0 14px;font-size:14px">${P.formatLabel ? esc(P.blurb) : 'Starts light and builds.'} ${c.easy.length ? `${esc(EASY_AREAS.filter((a) => c.easy.includes(a.id)).map((a) => a.note).join(' '))} ` : ''}Stop if anything hurts.</p>
+    <div class="rounds structured">${w.rounds.map((r, i) => (r.fmt ? formatRow(w, i) : `
       <div class="round-row${r.kind === 'combat' || r.active ? ' has-swap' : ''} ${r.kind}${r.active ? ' active-rest' : ''}"><div class="n">${r.number || badge[r.block] || ''}</div>
         <div style="min-width:0"><div class="t">${esc(r.kind === 'combat' ? r.focus : r.active ? r.exercises[0].name : r.title)}</div><div class="s${r.kind === 'combat' || r.active ? '' : ' wrap'}">${esc(r.kind === 'combat' ? `${r.title} · ${r.intensity}` : r.active ? `Active rest · ${r.exercises[0].cue}` : r.exercises.map((e) => e.name).join(', '))}</div></div>
         <div class="d">${fmtLen(r.dur)}</div>
         ${r.kind === 'combat' || r.active ? `<button class="swap-btn" data-swap="${i}" aria-label="Swap ${esc(r.kind === 'combat' ? r.focus : r.exercises[0].name)}">${icon.swap}</button>` : ''}</div>
-      ${r.water ? `<div class="rest-row">Water break ${fmtLen(r.restAfter)}</div>` : ''}`).join('')}
+      ${r.water ? `<div class="rest-row">Water break ${fmtLen(r.restAfter)}</div>` : ''}`)).join('')}
     </div>
     <div class="sticky-cta actions"><button class="btn btn-lg" id="regen">Shuffle</button><button class="btn btn-primary btn-lg" id="start">${icon.play} Start</button></div>`;
   $('#edit').onclick = () => { state.preview = null; go('home'); };
+  const redo = (patch) => { store.savePreset(w.preset, { ...getPresetCfg(w.preset), ...patch }); state.preview = buildPreset(w.preset); renderStructuredPreview(v); };
+  $$('[data-pmin]', v).forEach((b) => b.onclick = () => redo({ totalMin: +b.dataset.pmin }));
+  $$('[data-peasy]', v).forEach((b) => b.onclick = () => redo({ easy: flip(c.easy, b.dataset.peasy) }));
+  $$('[data-pquiet]', v).forEach((b) => b.onclick = () => { saveSettings({ quiet: !state.settings.quiet }); redo({}); });
   $('#regen').onclick = () => { state.preview = buildPreset(w.preset, (Math.random() * 2 ** 32) >>> 0); renderStructuredPreview(v); toast('New combos and exercises'); };
   $('#start').onclick = () => startWorkout(w);
   $$('[data-swap]', v).forEach((b) => b.onclick = () => { const n = w.swap(+b.dataset.swap); const y = window.scrollY; renderStructuredPreview(v); window.scrollTo(0, y); if (n) toast(`Swapped in ${n}`); });
+}
+
+// ---------- BEGINNER COURSE ----------
+function courseSection() {
+  const done = store.getCourse(); const next = COURSE.find((l) => !done.includes(l.id));
+  const n = COURSE.filter((l) => done.includes(l.id)).length;
+  return `<div class="section"><h2>Learn to box <small>${n} of ${COURSE.length} lessons done</small></h2>
+    <div class="card"><b>${next ? `${n ? 'Next up' : 'Start here'}: ${esc(next.name)}` : 'Course finished'}</b>
+      <p class="muted" style="margin:4px 0 12px;font-size:14px">${next ? esc(lessonText(next.blurb, stance())) : 'You can redo any lesson.'} ${next ? `${Math.round(lessonSeconds(next) / 60)} min.` : ''}</p>
+      <div class="hero-links" style="margin:0">${next ? `<button class="btn btn-sm" data-lesson="${next.id}">Start lesson</button>` : ''}<button class="btn btn-sm" id="c-all">All lessons</button></div></div></div>`;
+}
+const startLesson = (id) => startWorkout(buildLesson(id, stance(), state.settings));
+function bindCourse(v) {
+  $$('[data-lesson]', v).forEach((b) => b.onclick = () => startLesson(b.dataset.lesson));
+  $('#c-all').onclick = () => {
+    const done = store.getCourse();
+    sheet(`<h2>Learn to box</h2><p class="muted" style="margin:0 0 12px">Go in order if you’re new. Go slow, and stop if anything hurts.</p>
+      <div class="chips" style="margin-bottom:14px">${[['orthodox', 'Left hand leads'], ['southpaw', 'Right hand leads']].map(([k, l]) => `<button class="chip" data-st="${k}" aria-pressed="${stance() === k}">${l}</button>`).join('')}</div>
+      <div class="plan-week">${COURSE.map((l, i) => `<button class="plan-day${done.includes(l.id) ? ' done' : ''}" data-l="${l.id}"><span class="dn">${i + 1}</span><div style="min-width:0"><b>${esc(l.name)}</b><span>${Math.round(lessonSeconds(l) / 60)} min · ${esc(lessonText(l.blurb, stance()))}</span></div><span class="st">${done.includes(l.id) ? '✓' : ''}</span></button>`).join('')}</div>`, (bd, close) => {
+      $$('[data-l]', bd).forEach((b) => b.onclick = () => { close(); startLesson(b.dataset.l); });
+      $$('[data-st]', bd).forEach((b) => b.onclick = () => { saveSettings({ stance: b.dataset.st }); $$('[data-st]', bd).forEach((x) => x.setAttribute('aria-pressed', x === b)); });
+    });
+  };
 }
 
 // ---------- WEEKLY PLAN ----------
@@ -382,6 +453,8 @@ function renderTrain(v) {
     <div class="section card" style="padding:4px 18px">
       <div class="toggle-row"><div><div class="t">Warm-up &amp; cool-down</div><div class="d">Adds an easy first and last round</div></div>
         <label class="switch"><input type="checkbox" id="f-warm" ${c.warmup ? 'checked' : ''}><span></span></label></div>
+      <div class="toggle-row"><div><div class="t">Quiet mode</div><div class="d">No jumping or running on the spot</div></div>
+        <label class="switch"><input type="checkbox" id="f-quiet" aria-label="Quiet mode" ${state.settings.quiet ? 'checked' : ''}><span></span></label></div>
     </div>
     <div class="sticky-cta"><button class="btn btn-primary btn-block btn-lg" id="gen">Generate workout</button></div>
   `;
@@ -416,6 +489,7 @@ function renderTrain(v) {
   });
   $('#all').onclick = () => setCats(CATEGORIES.map((x) => x.id));
   $('#none').onclick = () => setCats([]);
+  $('#f-quiet').onchange = (e) => saveSettings({ quiet: e.target.checked });
   $('#f-warm').onchange = (e) => update({ warmup: e.target.checked });
   $('#f-cmode').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -495,6 +569,7 @@ function startWorkout(workout) {
       <div class="clock" id="lv-clock" aria-live="off">0:00</div>
       <div class="bar"><i id="lv-bar"></i></div>
       <div class="cue"><div class="big" id="lv-cue"></div><div class="sub" id="lv-sub"></div><span class="pace" id="lv-pace"></span></div>
+      <button class="btn btn-sm" id="lv-count" hidden>Tap when you finish a round</button>
       <div class="next" id="lv-next"></div>
       <div class="coach-line" id="lv-coach"></div>
     </div>
@@ -554,12 +629,12 @@ function startWorkout(workout) {
         else if (workout.preset) voice.rate = state.settings.voiceRate;
         if (seg.kind === 'work' && r.active) { sound.bellEnd(); vibrate([80, 60, 80]); }
         else if (seg.kind === 'work') { sound.bellStart(); vibrate([120]); }
-        else if (seg.water) { sound.beep(true); vibrate([80]); }
+        else if (seg.water || (seg.kind === 'rest' && seg.dur < 20)) { sound.beep(true); vibrate([80]); }
         else if (seg.kind === 'rest') { sound.bellEnd(); vibrate([80, 60, 80]); showCoach(ROUND_END_LINES[seg.roundIdx % ROUND_END_LINES.length]); }
         render(true);
       },
       cue(c) {
-        if (c.kind === 'rest' && !engine.seg.water) {
+        if (c.kind === 'rest' && !engine.seg.water && engine.seg.dur >= 20) {
           // round end line first, then the rest guidance
           voice.speak(`${ROUND_END_LINES[(engine.seg.roundIdx - 1) % ROUND_END_LINES.length]} ${c.say}`);
         } else voice.speak(c.say);
@@ -605,11 +680,14 @@ function startWorkout(workout) {
     $('#lv-cat').textContent = seg.kind === 'rest' ? `Up next: ${r.title}` : `${r.title}${r.focus ? ` · ${r.focus}` : ''}`;
     $('#lv-phase').textContent = engine.paused ? 'Paused' : seg.kind === 'work' ? (final ? 'Final 10' : 'Work') : seg.kind === 'rest' ? 'Rest' : 'Get ready';
 
+    const counting = r.moves && seg.kind === 'work';
+    $('#lv-count').hidden = !counting;
+    if (counting) $('#lv-count').textContent = r.done ? `${r.done} round${r.done === 1 ? '' : 's'} done. Tap for +1` : 'Tap when you finish a round';
     if (workout.preset) {
       const left = engine.segs.slice(engine.segIdx + 1).reduce((t, x) => t + x.dur, 0) + (seg.kind === 'prep' ? 0 : rem);
       $('#lv-round').textContent = seg.water ? 'Water break' : r.label;
       $('#lv-cat').textContent = `${r.kind === 'combat' && seg.kind === 'work' ? `${cap(r.intensity)} · ` : ''}${Math.ceil(left / 60)} min left`;
-      if (!engine.paused && !final) $('#lv-phase').textContent = seg.water ? 'Water' : seg.kind === 'prep' ? 'Get ready' : r.active ? 'Active rest' : r.kind === 'combat' ? 'Work' : 'Easy';
+      if (!engine.paused && !final) $('#lv-phase').textContent = seg.water ? 'Water' : seg.kind === 'prep' ? 'Get ready' : seg.kind === 'rest' ? 'Rest' : r.active ? 'Active rest' : r.kind === 'combat' || r.fmt ? 'Work' : 'Easy';
     }
 
     let big = ''; let sub = ''; let pace = ''; let next = '';
@@ -620,7 +698,7 @@ function startWorkout(workout) {
       next = r.exercises ? `Next<b>${esc(r.exercises[0].name)}</b>` : '';
     } else if (seg.kind === 'rest') {
       big = 'Rest'; sub = 'Breathe. Shake it out. Hydrate.';
-      next = `Next<b>Round ${r.number} · ${esc(r.title)}${r.kind === 'combat' ? ` · ${esc(r.focus)}` : r.exercises ? ` · ${esc(r.exercises[0].name)}` : ''}</b>`;
+      next = r.fmt ? `Next<b>${esc(r.moves ? r.moves.map((m) => m.name).join(', ') : r.nextSay)}</b>` : `Next<b>Round ${r.number} · ${esc(r.title)}${r.kind === 'combat' ? ` · ${esc(r.focus)}` : r.exercises ? ` · ${esc(r.exercises[0].name)}` : ''}</b>`;
     } else if (r.exercises) {
       const cur = engine.currentExercise();
       big = cur.ex.name; sub = `${cur.ex.cue}`;
@@ -638,6 +716,7 @@ function startWorkout(workout) {
       L.lastCueKey = cueKey;
       bigEl.textContent = big;
       bigEl.classList.toggle('long', big.length > 16);
+      bigEl.classList.toggle('list', big.includes('\n'));
       bigEl.classList.remove('anim'); void bigEl.offsetWidth; bigEl.classList.add('anim');
       $('#lv-sub').textContent = sub;
     }
@@ -664,8 +743,10 @@ function startWorkout(workout) {
     L.lastCueKey = null; updateVideo(); render(true);
     const r = workout.rounds[idx];
     const now = engine.seg.kind === 'work';
+    if (r.moves) { voice.speak(`${what} ${r.nextSay}`); return; }
     voice.speak(`${what} ${now ? '' : 'Next, '}${r.kind === 'combat' ? (now ? r.nextSay.replace(/^round \d+\. /, '') : r.nextSay) : r.exercises[engine.currentExercise()?.idx || 0].name}`);
   }
+  $('#lv-count').onclick = (e) => { e.stopPropagation(); engine.round.done++; navigator.vibrate?.(20); render(true); };
   if (workout.swap) {
     $('#lv-swap').onclick = () => {
       const idx = engine.seg.roundIdx;
@@ -761,11 +842,13 @@ function finish(completed) {
       roundsCompleted: e.roundsCompleted, totalRounds: e.totalRounds,
       categories: cats, intensity: w.config.intensity, level: w.config.level,
       roundSec: w.config.roundSec, restSec: w.config.restSec, completed, notes: '',
+      lesson: w.lesson || null, score: w.rounds.some((r) => r.moves) ? w.rounds.reduce((n, r) => n + (r.done || 0), 0) : null,
       plan: w.plan || null, preset: w.preset || null, routine: w.routine || null, title: w.title || null,
     });
   }
+  if (w.lesson && completed) store.finishLesson(w.lesson);
   L.saved = rec;
-  const st = computeStats(store.getHistory());
+  const st = computeStats(store.getHistory(), state.settings.weekGoal);
   const live = $('#live');
   live.className = 'done';
   live.innerHTML = `
@@ -775,15 +858,33 @@ function finish(completed) {
       <div class="stats" style="margin-top:22px">
         <div class="stat"><b>${mmss(durationSec)}</b><span>Time</span></div>
         <div class="stat accent"><b>${e.roundsCompleted}<small>/${e.totalRounds}</small></b><span>Rounds</span></div>
-        <div class="stat"><b>${st.streak}<small>${st.streak === 1 ? 'day' : 'days'}</small></b><span>Streak</span></div>
+        <div class="stat"><b>${st.daysThisWeek}<small>/${st.goal}</small></b><span>Days goal</span></div>
       </div>
       <div class="tags" style="justify-content:center;margin-top:14px">${cats.map((c) => `<span class="tag">${esc(catName(c))}</span>`).join('')}<span class="tag int-${w.config.intensity}">${cap(w.config.intensity)}</span></div>
+      ${rec && !w.routine && !w.lesson ? `<div class="field"><div class="label">How hard was that?</div>
+        <div class="rate" id="rate">${Array.from({ length: 11 }, (_, i) => `<button class="chip" data-v="${i}" aria-pressed="false" aria-label="${i} out of 10">${i}</button>`).join('')}</div>
+        <div class="rate-ends"><span>Way too easy</span><span>Couldn’t do more</span></div>
+        <div class="hint" id="rate-msg">Your rating sets how hard the next workout is.</div></div>` : ''}
       ${rec ? `<div class="field"><label for="notes">Notes <output style="font-size:13px;color:var(--muted);font-family:var(--font)" id="saved-ind">Saved</output></label>
         <textarea id="notes" placeholder="How did it feel? Anything to work on next time?"></textarea></div>`
     : '<p class="muted" style="text-align:center;margin-top:20px">Under a minute of work, so this session was not saved.</p>'}
       <div style="flex:1"></div>
       <button class="btn btn-primary btn-block btn-lg" id="done-btn" style="margin-top:18px">Done</button>
     </div>`;
+  if ($('#rate')) {
+    const start = state.settings.adjust; // so changing your mind doesn't add up
+    $('#rate').onclick = (ev) => {
+      const b = ev.target.closest('button'); if (!b) return;
+      const n = +b.dataset.v;
+      // 0-4 too easy, 5-7 about right, 8-10 too hard. A workout cut short never makes the next one harder.
+      const step = n <= 4 ? (completed ? 1 : 0) : n >= 8 ? -1 : 0;
+      const adjust = Math.max(-2, Math.min(2, start + step));
+      saveSettings({ adjust });
+      store.updateWorkout(rec.id, { effort: n });
+      $$('#rate button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      $('#rate-msg').textContent = adjust > start ? 'Got it. The next workout will be a bit harder.' : adjust < start ? 'Got it. The next workout will be a bit easier.' : step > 0 ? 'Got it. You’re already at the hardest setting. Try a higher level.' : step < 0 ? 'Got it. You’re already at the easiest setting. Try a lower level.' : 'Got it. The next workout stays at this level.';
+    };
+  }
   if (rec) {
     let t = null;
     $('#notes').oninput = (ev) => {
@@ -964,13 +1065,13 @@ async function renderTechnique(v) {
 // ---------- HISTORY ----------
 function renderHistory(v) {
   const hist = store.getHistory();
-  const st = computeStats(hist);
+  const st = computeStats(hist, state.settings.weekGoal);
   const tot = fmtMin(st.totalSec);
   v.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">Your progress</div><h1>History</h1></div></div>
     ${statTiles(st)}
     <div class="stats" style="margin-top:10px">
-      <div class="stat"><b>${st.bestStreak}<small>${st.bestStreak === 1 ? 'day' : 'days'}</small></b><span>Best streak</span></div>
+      <div class="stat"><b>${st.weekStreak}<small> best ${st.bestWeeks}</small></b><span>Weeks in a row</span></div>
       <div class="stat"><b>${tot.v}<small>${tot.u}</small></b><span>All time</span></div>
       <div class="stat"><b>${st.totalRounds}</b><span>Rounds</span></div>
     </div>
@@ -1037,6 +1138,8 @@ function renderSettings(v) {
     </div>
     <div class="section card">
       <h2>Workout</h2>
+      <div class="field"><div class="label">Difficulty <output>${TUNE[s.adjust]}</output></div><div class="chips" id="s-adj">${[-2, -1, 0, 1, 2].map((x) => `<button class="chip" data-v="${x}" aria-pressed="${s.adjust === x}">${TUNE[x]}</button>`).join('')}</div><div class="hint">Moves by itself when you rate a workout.</div></div>
+      <div class="toggle-row"><div><div class="t">Quiet mode</div><div class="d">No jumping or running on the spot</div></div><label class="switch"><input type="checkbox" data-s="quiet" aria-label="Quiet mode" ${s.quiet ? 'checked' : ''}><span></span></label></div>
       <div class="field"><div class="label">Get-ready countdown</div><div class="chips" id="s-prep">${[5, 10, 15, 20].map((x) => `<button class="chip" data-v="${x}" aria-pressed="${s.prepSec === x}">${x}s</button>`).join('')}</div></div>
       <div class="toggle-row" style="margin-top:10px"><div><div class="t">Keep screen awake</div><div class="d">${wlSupported ? 'Supported on this device' : 'Not supported here. Set Auto-Lock to Never during workouts.'}</div></div><label class="switch"><input type="checkbox" data-s="wakeLock" ${s.wakeLock ? 'checked' : ''}><span></span></label></div>
       <div class="toggle-row"><div><div class="t">Vibration</div><div class="d">Buzz on round start and end (Android)</div></div><label class="switch"><input type="checkbox" data-s="vibrate" ${s.vibrate ? 'checked' : ''}><span></span></label></div>
@@ -1048,7 +1151,7 @@ function renderSettings(v) {
       <button class="btn btn-block btn-ghost btn-danger" id="d-clear" style="margin-top:10px">Clear history</button>
       <button class="btn btn-block btn-ghost" id="d-reset" style="margin-top:4px">Reset settings</button>
     </div>
-    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v2.1<br>Works offline once installed.</p>
+    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v2.2<br>Works offline once installed.</p>
   `;
   // voices
   const sel = $('#s-voice');
@@ -1059,6 +1162,7 @@ function renderSettings(v) {
   fillVoices(); voice.onvoices = fillVoices;
   sel.onchange = () => { saveSettings({ voiceURI: sel.value }); voice.speak('One, two, three. Slip. Two.'); };
 
+  $$('#s-adj button', v).forEach((b) => b.onclick = () => { saveSettings({ adjust: +b.dataset.v }); $('#s-adj').parentElement.querySelector('output').textContent = TUNE[b.dataset.v]; $$('#s-adj button').forEach((x) => x.setAttribute('aria-pressed', x === b)); });
   $$('[data-s]', v).forEach((i) => i.onchange = () => saveSettings({ [i.dataset.s]: i.checked }));
   const slider = (id, out, key, fmt, after) => {
     const el = $(id); setRangeFill(el);

@@ -473,3 +473,15 @@ textarea:focus, select:focus { outline: 2px solid var(--red); outline-offset: 1p
   #live.has-coach .vid-stage.tall { height: 38vh; }
   #live.has-coach .vid-stage:not(.tall) { width: 100%; }
 }
+
+/* ---------- Goal, rating, formats ---------- */
+.goal-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+.goal-row .btn { flex: none; }
+.rate { display: grid; grid-template-columns: repeat(11, 1fr); gap: 6px; }
+.rate .chip { min-width: 0; padding: 0; }
+@media (max-width: 520px) { .rate { grid-template-columns: repeat(6, 1fr); } }
+.rate-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.presets.three { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.presets.three .preset { min-height: 0; }
+.cue .big.list { white-space: pre-line; font-size: clamp(26px, 7.5vw, 48px); line-height: 1.15; }
+#lv-count { margin-top: 10px; min-height: 56px; font-size: 16px; }
