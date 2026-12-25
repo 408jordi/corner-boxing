@@ -1,9 +1,9 @@
 // Offline cache for Corner. Bump VERSION when files change.
-const VERSION = 'corner-v2.1.0';
+const VERSION = 'corner-v2.2.0';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/data.js', './js/generator.js', './js/engine.js', './js/audio.js', './js/storage.js',
-  './js/technique.js', './js/plan.js', './js/structure.js', './js/videos.js', './js/clips.js', './clips/1-2-3.mp4',
+  './js/technique.js', './js/plan.js', './js/structure.js', './js/course.js', './js/videos.js', './js/clips.js', './clips/1-2-3.mp4',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
 ];
 self.addEventListener('install', (e) => {

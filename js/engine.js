@@ -19,6 +19,7 @@ export function restCues(workout, seg) {
   const next = workout.rounds[seg.roundIdx];
   const cues = [];
   const nextLine = next.nextSay ? next.nextSay : next.kind === 'combat' ? `${next.title}, ${next.focus}` : next.exercises?.length ? `${next.title}. First up, ${next.exercises[0].name}` : next.title;
+  if (seg.dur < 20) return [{ t: 0.2, kind: 'rest', text: 'Rest', sub: '', say: `Rest. Next, ${nextLine}.` }];
   if (seg.water) cues.push({ t: 1.2, kind: 'rest', text: 'Water break', sub: '', say: `Water break. Next, ${nextLine}` });
   else cues.push({ t: 1.2, kind: 'rest', text: 'Rest', sub: '', say: `Rest. Next round, ${nextLine}.` });
   if (seg.dur >= 25) cues.push({ t: seg.dur - 10, kind: 'time', text: '10 seconds', sub: '', say: 'Ten seconds. Get ready.' });
@@ -148,7 +149,7 @@ export class Engine {
     if (seg.kind === 'work' && !skipped) {
       this._countRound(seg);
       this.activeSec += seg.dur;
-    } else if (seg.water && !skipped) this.activeSec += seg.dur;
+    } else if (this.workout.preset && seg.kind === 'rest' && !skipped) this.activeSec += seg.dur;
     this.on.segmentEnd?.(seg, this, skipped);
     if (this.segIdx + 1 >= this.segs.length) {
       this.finished = true;

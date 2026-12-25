@@ -1,7 +1,7 @@
 // Workout generator + coach cue scheduler. Pure functions, deterministic with a seed.
 import {
   PUNCHES, DEFENSE, MOVES, CLASSIC_COMBOS, CATEGORY_BY_ID, FOCI, EXERCISES,
-  MOTIVATION, LEVELS,
+  MOTIVATION, LEVELS, noiseOk,
 } from './data.js';
 import { CLIP_COMBOS } from './videos.js';
 
@@ -291,7 +291,7 @@ export function buildCombatRound(ctx, round) {
     }
 
     const sp = speechTime(cue.say, rate);
-    const gap = (I.gap * speedMul + L.extra) * between(rng, 0.8, 1.25);
+    const gap = (I.gap * speedMul * (1 - 0.12 * (settings.adjust || 0)) + L.extra) * between(rng, 0.8, 1.25);
     const occupy = sp + cue.exec + gap;
 
     if (mark && t + sp + cue.exec > mark.t - 1.0) {
@@ -363,8 +363,8 @@ function buildExerciseRound(ctx, round) {
   const n = Math.max(1, Math.min(8, Math.round(dur / target)));
   const each = dur / n;
 
-  let pool = EXERCISES[round.category].filter((e) => e.lvl <= L.idx);
-  if (!pool.length) pool = EXERCISES[round.category];
+  let pool = EXERCISES[round.category].filter((e) => e.lvl <= L.idx && noiseOk(e, settings.quiet));
+  if (!pool.length) pool = EXERCISES[round.category].filter((e) => noiseOk(e, settings.quiet));
   const fresh = pool.filter((e) => !usedExercises.has(round.category + e.name));
   const chosen = shuffle(rng, fresh.length >= n ? fresh : pool).slice(0, n);
   while (chosen.length < n) chosen.push(pick(rng, pool));

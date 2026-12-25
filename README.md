@@ -34,6 +34,13 @@ Keep the link private if you don't want others using it (your workout data never
 Switches on the card: 60/75/90 minutes, go easy on my left arm. **More options** has level, stance, round and rest length, and water breaks. The blocks always add up to the time picked.
 During a workout: pause, skip, swap (a new combo or a similar exercise). The left arm switch is also in the speaker menu, and changes the rest of the workout.
 
+## Five extras (v2.2)
+- **Rate each workout, 0 to 10**: 0 to 4 makes the next one a bit harder, 5 to 7 keeps it, 8 to 10 makes it a bit easier. Five steps in total, also in Settings → Difficulty. A workout you end early never makes the next one harder.
+- **Weekly goal**: days trained this week against your goal (5 by default), and goal weeks in a row. Any days count.
+- **Learn to box**: 8 voice-led lessons, 4 to 8 minutes, from stance to full rounds. Lessons live in `js/course.js`.
+- **Quick formats**: Tabata, EMOM and AMRAP, 15, 20 or 30 minutes. They are entries in `STRUCTURED_PRESETS` with a `format` block.
+- **Quiet mode**: exercises tagged `loud` are left out and ones tagged `quiet` step in.
+
 ### Adding things later
 All in `js/data.js`, no other code needed: exercises go in `EXERCISES` with tags, equipment in `GEAR` (hidden until its id is in `ALLOWED_GEAR`, which is empty: the whole app is no-equipment for now), areas to go easy on in `EASY_AREAS`, combos in `COMBO_LIBRARY`, and new presets (an ordered list of blocks) in `STRUCTURED_PRESETS`. `js/structure.js` fills them in.
 
@@ -64,4 +71,4 @@ Fixed routines with timed holds, spoken cues, "switch sides" calls and a heads-u
 - Updates: the app now checks for a new version every time it opens and reloads itself (never during a workout).
 
 ## Files
-index.html · css/app.css · js/ (app, plan, structure, generator, engine, audio, storage, data, technique, videos) · sw.js (offline) · manifest.webmanifest · icons/
+index.html · css/app.css · js/ (app, plan, structure, course, generator, engine, audio, storage, data, technique, videos) · sw.js (offline) · manifest.webmanifest · icons/
