@@ -363,7 +363,7 @@ function buildExerciseRound(ctx, round) {
   const n = Math.max(1, Math.min(8, Math.round(dur / target)));
   const each = dur / n;
 
-  let pool = EXERCISES[round.category].filter((e) => e.lvl <= L.idx && (!e.gear || settings.equipment));
+  let pool = EXERCISES[round.category].filter((e) => e.lvl <= L.idx);
   if (!pool.length) pool = EXERCISES[round.category];
   const fresh = pool.filter((e) => !usedExercises.has(round.category + e.name));
   const chosen = shuffle(rng, fresh.length >= n ? fresh : pool).slice(0, n);

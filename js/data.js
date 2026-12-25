@@ -52,9 +52,14 @@ export const CLASSIC_COMBOS = [
 export const LEVELS = ['beginner', 'intermediate', 'advanced'];
 export const INTENSITIES = ['light', 'moderate', 'high', 'extreme'];
 
-export const CATEGORIES = [
+// Equipment the app may use at all. Empty = the whole app is no-equipment. Anything tagged with gear
+// that isn't listed here (exercises, categories, switches) stays hidden everywhere.
+export const ALLOWED_GEAR = [];
+const allowed = (x) => (x.gear || []).every((g) => ALLOWED_GEAR.includes(g));
+
+const ALL_CATEGORIES = [
   { id: 'shadow', name: 'Shadow boxing', short: 'Shadow', kind: 'combat', icon: '🥊' },
-  { id: 'bag', name: 'Heavy bag', short: 'Heavy bag', kind: 'combat', icon: '🎯' },
+  { id: 'bag', name: 'Heavy bag', short: 'Heavy bag', kind: 'combat', icon: '🎯', gear: ['bag'] },
   { id: 'footwork', name: 'Footwork', short: 'Footwork', kind: 'combat', icon: '👣' },
   { id: 'defense', name: 'Defensive drills', short: 'Defense', kind: 'combat', icon: '🛡️' },
   { id: 'strength', name: 'Strength training', short: 'Strength', kind: 'exercise', icon: '🏋️' },
@@ -64,7 +69,9 @@ export const CATEGORIES = [
   { id: 'recovery', name: 'Active recovery', short: 'Recovery', kind: 'exercise', icon: '🌊' },
 ];
 
-export const CATEGORY_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+export const CATEGORIES = ALL_CATEGORIES.filter(allowed);
+// Includes hidden ones, so past workouts keep their labels.
+export const CATEGORY_BY_ID = Object.fromEntries(ALL_CATEGORIES.map((c) => [c.id, c]));
 
 // Round "focus" themes for combat rounds. Modifiers bias the cue generator.
 export const FOCI = {
@@ -110,11 +117,11 @@ export const FOCI = {
 //   oneArm only used when an arm is being rested; {good} and {sore} become left / right
 const ex = (name, cue, lvl = 0, extra = {}) => ({ name, cue, lvl, ...extra });
 
-// Equipment people can switch on. Add new gear here, then tag exercises with its id.
+// Equipment people can switch on, once it is in ALLOWED_GEAR. Tag exercises with its id.
 export const GEAR = [
   { id: 'bag', name: 'Heavy bag', note: 'Adds bag work to some active rests' },
   { id: 'noodle', name: 'Pool noodle', note: 'Adds slip, roll and footwork drills with the noodle' },
-];
+].filter((g) => ALLOWED_GEAR.includes(g.id));
 
 // Areas people can go easy on. side matters for arms, because it decides which punches are called.
 export const EASY_AREAS = [
@@ -122,7 +129,7 @@ export const EASY_AREAS = [
   { id: 'arm-right', area: 'arm', side: 'right', name: 'Go easy on my right arm', note: 'Left-hand combos, slips and rolls only. No push-ups or planks.' },
 ];
 
-export const EXERCISES = {
+const ALL_EXERCISES = {
   strength: [
     ex('Tempo squats', 'Three seconds down, drive up.', 0, { group: 'legs', heat: 2 }),
     ex('Reverse lunges', 'Alternate legs. Knee kisses the floor.', 0, { group: 'legs', heat: 2 }),
@@ -133,13 +140,14 @@ export const EXERCISES = {
     ex('Calf raises', 'Full range, pause at the top.', 0, { group: 'legs', heat: 1 }),
     ex('Rotational lunges', 'Lunge and twist toward the front leg.', 0, { group: 'legs', heat: 2 }),
     ex('Superman holds', 'Lift chest and legs. Squeeze your back.', 0, { group: 'full', heat: 1 }),
-    ex('Bulgarian split squats', 'Rear foot up. Switch legs halfway.', 1, { group: 'legs', heat: 3, sided: true }),
+    ex('Bulgarian split squats', 'Rear foot up. Switch legs halfway.', 1, { group: 'legs', heat: 3, sided: true, gear: ['bench'] }),
+    ex('Split squats', 'Long stance, back knee straight down. Switch legs halfway.', 0, { group: 'legs', heat: 3, sided: true }),
     ex('Single-leg Romanian deadlift', 'Hinge at the hip. Switch legs halfway.', 1, { group: 'legs', heat: 2, sided: true }),
     ex('Pike push-ups', 'Hips high. Head toward the floor.', 1, { group: 'upper', heat: 3, loads: ['arm'] }),
-    ex('Decline push-ups', 'Feet up. Slow and controlled.', 1, { group: 'upper', heat: 3, loads: ['arm'] }),
+    ex('Decline push-ups', 'Feet up. Slow and controlled.', 1, { group: 'upper', heat: 3, loads: ['arm'], gear: ['bench'] }),
     ex('Neck isometrics', 'Press hand into head, resist. Rotate sides.', 1, { loads: ['arm'] }),
     ex('Archer push-ups', 'Shift your weight side to side.', 2, { group: 'upper', heat: 3, loads: ['arm'] }),
-    ex('Pistol squat progression', 'Sit back to a box or go full depth. Switch legs halfway.', 2, { group: 'legs', heat: 3, sided: true }),
+    ex('Pistol squat progression', 'Sit back slowly, only as deep as you can control. Switch legs halfway.', 2, { group: 'legs', heat: 3, sided: true }),
     ex('Goblet squats', 'Weight at the chest. Elbows inside the knees.', 0, { group: 'legs', heat: 2, gear: ['weights'] }),
     ex('Dumbbell bent-over rows', 'Flat back. Pull to the hip.', 0, { group: 'upper', heat: 2, loads: ['arm'], gear: ['weights'] }),
     ex('Dumbbell shoulder press', 'Brace your core. Press overhead.', 0, { group: 'upper', heat: 2, loads: ['arm'], gear: ['weights'] }),
@@ -154,7 +162,8 @@ export const EXERCISES = {
     ex('Plank', 'Squeeze glutes. Breathe.', 0, { group: 'core', heat: 1, loads: ['arm'] }),
     ex('Bicycle crunches', 'Elbow to opposite knee. Slow and controlled.', 0, { group: 'core', heat: 2 }),
     ex('Leg raises', 'Lower back flat on the floor.', 0, { group: 'core', heat: 2 }),
-    ex('Chair dips', 'Elbows back. Shoulders down.', 0, { group: 'upper', heat: 2, loads: ['arm'] }),
+    ex('Chair dips', 'Elbows back. Shoulders down.', 0, { group: 'upper', heat: 2, loads: ['arm'], gear: ['chair'] }),
+    ex('Floor dips', 'Hands on the floor behind you, hips up. Bend the elbows.', 0, { group: 'upper', heat: 2, loads: ['arm'] }),
     ex('Side plank', 'Hips high. Switch sides halfway.', 0, { group: 'core', heat: 2, loads: ['arm'], sided: true }),
     ex('Russian twists', 'Rotate from the ribs. Like slipping punches.', 0, { group: 'core', heat: 2 }),
     ex('Wide push-ups', 'Hands wide. Chest to floor.', 0, { group: 'upper', heat: 2, loads: ['arm'] }),
@@ -163,7 +172,7 @@ export const EXERCISES = {
     ex('V-ups', 'Reach for your toes. Control the way down.', 1, { group: 'core', heat: 3 }),
     ex('Jump lunges', 'Switch in the air. Land soft.', 1, { group: 'legs', heat: 3 }),
     ex('Clap push-ups', 'Explode off the floor.', 2, { group: 'upper', heat: 3, loads: ['arm'] }),
-    ex('Dragon flag negatives', 'Lower as slow as you can.', 2, { group: 'core', heat: 3, loads: ['arm'] }),
+    ex('Dragon flag negatives', 'Lower as slow as you can.', 2, { group: 'core', heat: 3, loads: ['arm'], gear: ['bench'] }),
     ex('Crunches', 'Ribs to hips. Breathe out on the way up.', 0, { group: 'core', heat: 1 }),
     ex('Dead bugs', 'Lower back flat. Opposite arm and leg reach out.', 0, { group: 'core', heat: 1 }),
     ex('Flutter kicks', 'Small fast kicks. Lower back stays down.', 0, { group: 'core', heat: 2 }),
@@ -177,7 +186,7 @@ export const EXERCISES = {
     ex('Jumping jacks', 'Light on your feet.', 0, { group: 'cardio', heat: 1 }),
     ex('High knees', 'Drive the knees. Pump the arms.', 0, { group: 'cardio', heat: 2 }),
     ex('Mountain climbers', 'Shoulders over hands. Fast feet.', 0, { group: 'cardio', heat: 2, loads: ['arm'] }),
-    ex('Jump rope', 'Real rope or imaginary. Stay on the toes.', 0, { group: 'cardio', heat: 1 }),
+    ex('Invisible jump rope', 'No rope. Small hops, turn the wrists.', 0, { group: 'cardio', heat: 1, clipKey: 'Jump rope' }),
     ex('Fast feet', 'Quick small steps in your stance.', 0, { group: 'cardio', heat: 2 }),
     ex('Straight punch-outs', 'Nonstop ones and twos. Hands back to the chin.', 0, { group: 'full', heat: 2, loads: ['arm'] }),
     ex('Squat to punch', 'Squat down, stand up with a one two.', 0, { group: 'full', heat: 2, loads: ['arm'] }),
@@ -213,7 +222,7 @@ export const EXERCISES = {
     ex('Deep squat hold', 'Heels down. Push knees out.', 0, { pos: 1 }),
     ex('Ankle rocks', 'Knee over toes, rock forward and back.', 0, { pos: 1 }),
     ex('90 90 hip switches', 'Sit tall and rotate the knees side to side.', 0, { pos: 2 }),
-    ex('Shoulder pass-throughs', 'Use a towel. Slow and wide.', 0, { pos: 1, loads: ['arm'] }),
+    ex('Shoulder pass-throughs', 'Arms straight. Sweep them up and back, slow and wide.', 0, { pos: 1, loads: ['arm'] }),
     ex('Wrist and forearm circles', 'Loosen up those hands.', 0, { pos: 1 }),
     ex('Torso twists', 'Feet planted. Rotate side to side, arms loose.', 0, { pos: 1 }),
     ex('Shoulder rolls', 'Roll them back, then forward. Let them drop.', 0, { pos: 1 }),
@@ -237,7 +246,7 @@ export const EXERCISES = {
     ex('Jumping jacks', 'Get the blood flowing.'),
     ex('Arm circles', 'Big circles, both directions.'),
     ex('Hip circles', 'Loosen the hips.'),
-    ex('Jump rope', 'Real rope or imaginary. Easy rhythm.'),
+    ex('Invisible jump rope', 'No rope. Easy rhythm.', 0, { clipKey: 'Jump rope' }),
     ex('Light shadow boxing', 'Easy punches. Find your rhythm.'),
     ex('Torso twists', 'Rotate side to side.'),
     ex('Leg swings', 'Front to back, then side to side.'),
@@ -290,6 +299,8 @@ export const EXERCISES = {
   ],
 };
 
+export const EXERCISES = Object.fromEntries(Object.entries(ALL_EXERCISES).map(([cat, list]) => [cat, list.filter(allowed)]));
+
 // Motivational phrases — drawn from a shuffle bag so they never repeat back-to-back.
 export const MOTIVATION = {
   general: [
@@ -313,8 +324,8 @@ export const ROUND_END_LINES = ['Time! Good round.', 'Time. Nice work.', 'Time! 
 
 export const PRESETS = [
   {
-    id: 'quick-bag', name: 'Bag Blast', blurb: '15 min · Heavy bag + conditioning',
-    config: { totalMin: 15, intensity: 'high', level: 'intermediate', roundSec: 120, restSec: 30, categories: ['bag', 'conditioning'], warmup: false },
+    id: 'quick-burn', name: 'Shadow Blast', blurb: '15 min · Shadowboxing + conditioning',
+    config: { totalMin: 15, intensity: 'high', level: 'intermediate', roundSec: 120, restSec: 30, categories: ['shadow', 'conditioning'], warmup: false },
   },
   {
     id: 'fundamentals', name: 'Fundamentals', blurb: '20 min · Shadow, footwork, defense',
@@ -322,7 +333,7 @@ export const PRESETS = [
   },
   {
     id: 'fight-camp', name: 'Fight Camp', blurb: '45 min · Full boxing session',
-    config: { totalMin: 45, intensity: 'extreme', level: 'advanced', roundSec: 180, restSec: 60, categories: ['shadow', 'bag', 'defense', 'conditioning', 'strength'], warmup: true },
+    config: { totalMin: 45, intensity: 'extreme', level: 'advanced', roundSec: 180, restSec: 60, categories: ['shadow', 'defense', 'conditioning', 'strength'], warmup: true },
   },
   {
     id: 'recovery', name: 'Recovery Day', blurb: '20 min · Mobility + easy shadow',
@@ -332,7 +343,7 @@ export const PRESETS = [
 
 export const DEFAULT_CONFIG = {
   totalMin: 30, intensity: 'moderate', level: 'intermediate', roundSec: 180, restSec: 60,
-  categories: ['shadow', 'bag'], warmup: true,
+  categories: ['shadow', 'conditioning'], warmup: true,
   comboMode: 'mix', myCombos: '',
 };
 
