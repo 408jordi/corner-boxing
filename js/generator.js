@@ -1,7 +1,7 @@
 // Workout generator + coach cue scheduler. Pure functions, deterministic with a seed.
 import {
   PUNCHES, DEFENSE, MOVES, CLASSIC_COMBOS, CATEGORY_BY_ID, FOCI, EXERCISES,
-  MOTIVATION, LEVELS, noiseOk,
+  MOTIVATION, LEVELS, noiseOk, fitsPerson,
 } from './data.js';
 import { CLIP_COMBOS } from './videos.js';
 
@@ -133,10 +133,14 @@ export function itemTokens(items) {
   return items.map((x) => (x.type === 'p' ? `p${x.n}${x.body ? 'b' : ''}` : `d:${x.key}`));
 }
 
+// Callouts by number ("one, two") or by name ("jab, cross").
+let callNames = false;
+export const setCallStyle = (style) => { callNames = style === 'name'; };
+
 export function describeItems(items) {
   const text = items.map((x) => (x.type === 'p' ? `${x.n}${x.body ? ' body' : ''}` : DEFENSE[x.key].label)).join(' · ');
   const sub = items.map((x) => (x.type === 'p' ? `${PUNCHES[x.n].name}${x.body ? ' (body)' : ''}` : DEFENSE[x.key].label)).join(' · ');
-  const say = items.map((x) => (x.type === 'p' ? `${PUNCHES[x.n].word}${x.body ? ' body' : ''}` : DEFENSE[x.key].say)).join(', ');
+  const say = items.map((x) => (x.type === 'p' ? `${callNames ? PUNCHES[x.n].name.toLowerCase() : PUNCHES[x.n].word}${x.body ? ' body' : ''}` : DEFENSE[x.key].say)).join(', ');
   return { text, sub, say };
 }
 
@@ -291,7 +295,7 @@ export function buildCombatRound(ctx, round) {
     }
 
     const sp = speechTime(cue.say, rate);
-    const gap = (I.gap * speedMul * (1 - 0.12 * (settings.adjust || 0)) + L.extra) * between(rng, 0.8, 1.25);
+    const gap = (I.gap * speedMul * (1 - 0.12 * (settings.adjust || 0)) * (settings.callGap || 1) + L.extra) * between(rng, 0.8, 1.25);
     const occupy = sp + cue.exec + gap;
 
     if (mark && t + sp + cue.exec > mark.t - 1.0) {
@@ -363,7 +367,7 @@ function buildExerciseRound(ctx, round) {
   const n = Math.max(1, Math.min(8, Math.round(dur / target)));
   const each = dur / n;
 
-  let pool = EXERCISES[round.category].filter((e) => e.lvl <= L.idx && noiseOk(e, settings.quiet));
+  let pool = EXERCISES[round.category].filter((e) => e.lvl <= L.idx && fitsPerson(e, settings));
   if (!pool.length) pool = EXERCISES[round.category].filter((e) => noiseOk(e, settings.quiet));
   const fresh = pool.filter((e) => !usedExercises.has(round.category + e.name));
   const chosen = shuffle(rng, fresh.length >= n ? fresh : pool).slice(0, n);

@@ -1,13 +1,14 @@
 // Corner — boxing coach PWA. UI layer.
 import { CATEGORIES, CATEGORY_BY_ID, PRESETS, INTENSITIES, LEVELS, ROUND_END_LINES, GEAR, EASY_AREAS, STRUCTURED_PRESETS } from './data.js';
-import { buildStructured, daySeed, presetConfig, planBlocks } from './structure.js';
-import { generateWorkout, itemTokens, parseComboList } from './generator.js';
+import { buildStructured, daySeed, presetConfig, presetById, planBlocks } from './structure.js';
+import { createWorkouts, syncMine } from './workouts.js';
+import { generateWorkout, itemTokens, parseComboList, setCallStyle } from './generator.js';
 import { clipKeys, clipsReady, saveClip, deleteClip, canChain, loadYT, setLinkLookup } from './clips.js';
 import { VIDEOS, videoFor, keyFor, parseVideoLink, fromStored, mountClip, watchUrl, searchUrl, tiktokSearchUrl } from './videos.js';
 import { COURSE, buildLesson, lessonSeconds, lessonText } from './course.js';
 import { Engine } from './engine.js';
 import { Sound, Voice, WakeLock } from './audio.js';
-import { store, computeStats, DEFAULT_SETTINGS, startOfWeek } from './storage.js';
+import { store, computeStats, DEFAULT_SETTINGS, startOfWeek, isNewHere } from './storage.js';
 import { WEEK_PLAN, ROUTINES, buildRoutine, planMinutes, routineSeconds } from './plan.js';
 
 // ---------- helpers ----------
@@ -48,6 +49,8 @@ const icon = {
 };
 
 // ---------- state ----------
+const firstVisit = isNewHere();
+syncMine();
 const sound = new Sound();
 const voice = new Voice();
 const wake = new WakeLock();
@@ -56,7 +59,10 @@ const state = {
   config: store.getConfig(),
   preview: null,
   live: null,
+  editor: null, // the workout being built
 };
+// Sore areas used to be saved inside the Jordi preset. They are one app-wide setting now.
+if (!store.hasSetting('easy') && store.getPreset('jordi').easy?.length) saveSettings({ easy: store.getPreset('jordi').easy });
 function applySettings() {
   const s = state.settings;
   voice.enabled = s.voice;
@@ -64,6 +70,7 @@ function applySettings() {
   voice.rate = s.voiceRate;
   voice.voiceURI = s.voiceURI;
   sound.setVolume(s.soundVolume);
+  setCallStyle(s.callStyle);
 }
 applySettings();
 function saveSettings(patch) {
@@ -97,12 +104,12 @@ function setRangeFill(input) {
 }
 
 // ---------- routing ----------
-const views = { home: renderHome, train: renderTrain, technique: renderTechnique, history: renderHistory, settings: renderSettings };
+const views = { home: renderHome, train: renderTrain, build: (v) => workouts.renderBuild(v), mix: renderMix, technique: renderTechnique, history: renderHistory, settings: renderSettings };
 function route() {
   const name = (location.hash || '#home').slice(1).split('?')[0];
   if (name !== 'technique') { tq.stopClip?.(); tq.stopClip = null; }
   const fn = views[name] || renderHome;
-  $$('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === (views[name] ? name : 'home')));
+  $$('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === (['build', 'mix'].includes(name) ? 'train' : views[name] ? name : 'home')));
   const v = $('#view');
   v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
   fn(v);
@@ -163,79 +170,91 @@ function renderHome(v) {
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   v.innerHTML = `
     <div class="page-head"><div class="brand"><i></i>CORNER</div><span class="eyebrow">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span></div>
-    ${presetHero(HOME_PRESET, greet)}
+    ${presetHero(homeId(), greet)}
+    <div class="section">${workouts.askBar()}</div>
     ${weekPlanSection(hist)}
     <div class="section">${statTiles(st)}</div>
     <div class="section card"><h2 style="display:flex;justify-content:space-between">This week <small class="muted" style="font-family:var(--font);text-transform:none;letter-spacing:0;font-size:13px">${st.weekCount} session${st.weekCount === 1 ? '' : 's'}</small></h2>${weekChart(st)}
       <div class="goal-row"><span>${goalLine(st)}</span><button class="btn btn-sm" id="goal">Change goal</button></div></div>
-    <div class="section"><h2>Quick formats <small>No equipment</small></h2>
-      <div class="presets three">${Object.values(STRUCTURED_PRESETS).filter((p) => p.formatLabel).map((p) => `<button class="preset" data-format="${p.id}"><b>${esc(p.name)}</b><span>${esc(p.blurb)}</span></button>`).join('')}</div>
-    </div>
     ${courseSection()}
     <div class="section"><h2>Guided stretch <small>Timed, voice-led</small></h2>
       <div class="presets">${Object.values(ROUTINES).map((r) => `<button class="preset routine" data-routine="${r.id}"><b>${esc(r.name)}</b><span>${Math.round(routineSeconds(r) / 60)} min · ${esc(r.short)}</span></button>`).join('')}</div>
     </div>
-    <div class="section"><h2>Programs <small>Tap to load</small></h2>
-      <button class="preset wide" id="quick"><b>Last setup</b><span>${esc(configSummary(c))}</span></button>
-      <div class="presets">${PRESETS.map((p) => `<button class="preset" data-preset="${p.id}"><b>${esc(p.name)}</b><span>${esc(p.blurb)}</span></button>`).join('')}</div>
-    </div>
+    <div class="section"><a class="btn btn-block" href="#train">All workouts and the builder</a></div>
     ${hist[0] ? `<div class="section"><h2>Last workout <a class="link" href="#history">See all</a></h2>${histItem(hist[0])}</div>` : ''}
     ${isIOS && !standalone ? `<div class="section card"><h3>Install on your iPhone</h3><p class="muted" style="margin:6px 0 0">Tap the <b>Share</b> button in Safari, then <b>Add to Home Screen</b>. Corner opens full screen and works offline.</p></div>` : ''}
   `;
-  bindPresetHero(HOME_PRESET, v);
+  bindPresetHero(homeId(), v);
+  workouts.bindAsk(v);
   bindCourse(v);
   $('#goal').onclick = () => openGoalSheet(() => { const y = window.scrollY; renderHome(v); window.scrollTo(0, y); });
-  $$('[data-format]', v).forEach((b) => b.onclick = () => { state.preview = buildPreset(b.dataset.format); go('train'); });
-  $('#quick').onclick = () => { state.preview = generateWorkout(state.config, state.settings); go('train'); };
-  $$('[data-preset]', v).forEach((b) => b.onclick = () => {
-    const p = PRESETS.find((x) => x.id === b.dataset.preset);
-    state.config = { ...state.config, ...p.config };
-    store.saveConfig(state.config);
-    state.preview = generateWorkout(state.config, state.settings);
-    go('train');
-  });
   $$('.hist-item', v).forEach((b) => b.onclick = () => openWorkoutSheet(b.dataset.id));
   $$('[data-routine]', v).forEach((b) => b.onclick = () => openRoutine(b.dataset.routine));
   $$('[data-plan]', v).forEach((b) => b.onclick = () => openPlanDay(b.dataset.plan));
 }
 
 // ---------- STRUCTURED PRESETS ----------
-const HOME_PRESET = 'jordi';
+// The workout on Home: Jordi unless the person picked another one.
+const homeId = () => (presetById(state.settings.homePreset) ? state.settings.homePreset : 'jordi');
 // Stance is one setting for the whole app (older saves kept it inside the preset).
-const stance = () => state.settings.stance || store.getPreset(HOME_PRESET).stance || 'orthodox';
-const getPresetCfg = (id) => ({ ...presetConfig(id, store.getPreset(id)), stance: stance() });
+const stance = () => state.settings.stance || store.getPreset('jordi').stance || 'orthodox';
+const getPresetCfg = (id) => {
+  const c = presetConfig(id, store.getPreset(id));
+  return { ...c, stance: stance(), easy: [...new Set([...state.settings.easy, ...(c.easyExtra || [])])] };
+};
+const easyNotes = (easy) => EASY_AREAS.filter((a) => easy.includes(a.id)).map((a) => a.note).join(' ');
+// Time chips: the preset's own, or the usual ones plus whatever it is set to.
+const minuteChips = (P, cur) => [...new Set([...(P.minutes || [20, 30, 45, 60]), cur])].sort((a, b) => a - b);
+// What a workout is made of, in one line.
+function heroSummary(P, c) {
+  const plan = planBlocks(P, c);
+  if (P.id === 'jordi') return `${c.totalMin} min · ${plan.rounds} shadowboxing rounds with active rests, plus mobility, warm-up and cooldown`;
+  return `${c.totalMin} min · ${plan.blocks.map((b) => `${b.title} ${Math.round(plan.secs[b.id] / 60)}`).join(', ')}`;
+}
 const TUNE = { '-2': 'Easier', '-1': 'A bit easier', 0: 'Normal', 1: 'A bit harder', 2: 'Harder' };
 const buildPreset = (id, seed = daySeed(store.getRecent())) => buildStructured(id, getPresetCfg(id), state.settings, store.getRecent(), seed);
+// Only what was changed is kept, so later improvements to a preset still reach everyone.
+const savePresetPatch = (id, patch) => store.savePreset(id, { ...store.getPreset(id), ...patch });
+// Turn a sore area on or off. It counts for every workout, so it lives in settings.
+function setSore(id, area) {
+  const on = !getPresetCfg(id).easy.includes(area);
+  const c = getPresetCfg(id);
+  if (!on && c.easyExtra?.includes(area)) savePresetPatch(id, { easyExtra: c.easyExtra.filter((x) => x !== area) });
+  saveSettings({ easy: on ? [...state.settings.easy, area] : state.settings.easy.filter((x) => x !== area) });
+}
 const flip = (list, x) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
 function presetHero(id, greet) {
-  const P = STRUCTURED_PRESETS[id]; const c = getPresetCfg(id);
+  const P = presetById(id); const c = getPresetCfg(id);
   const chip = (attr, on, label) => `<button class="chip" ${attr} aria-pressed="${on}">${esc(label)}</button>`;
   return `<div class="hero" id="hero">
       <div class="eyebrow">${esc(greet)}</div>
       <h1><span class="red">${esc(P.name)}</span></h1>
-      <div class="summary">${c.totalMin} min · ${planBlocks(P, c).rounds} shadowboxing rounds with active rests, plus mobility, warm-up and cooldown</div>
-      <div class="chips" id="h-min">${P.minutes.map((m) => chip(`data-min="${m}"`, c.totalMin === m, `${m} min`)).join('')}</div>
+      <div class="summary">${esc(heroSummary(P, c))}</div>
+      <div class="chips" id="h-min">${minuteChips(P, c.totalMin).map((m) => chip(`data-min="${m}"`, c.totalMin === m, `${m} min`)).join('')}</div>
       <div class="chips" id="h-tog">
-        ${EASY_AREAS.filter((a) => P.toggles.includes(a.id)).map((a) => chip(`data-easy="${a.id}"`, c.easy.includes(a.id), a.name)).join('')}
+        ${EASY_AREAS.filter((a) => P.toggles.includes(a.id) || c.easy.includes(a.id)).map((a) => chip(`data-easy="${a.id}"`, c.easy.includes(a.id), a.name)).join('')}
+        <button class="chip" data-sore>Something sore?</button>
         ${chip('data-quiet', state.settings.quiet, 'Quiet, no jumping')}
         ${GEAR.map((g) => chip(`data-gear="${g.id}"`, c.gear.includes(g.id), g.name)).join('')}
       </div>
-      ${c.easy.length ? `<div class="hint">${esc(EASY_AREAS.filter((a) => c.easy.includes(a.id)).map((a) => a.note).join(' '))} Stop if anything hurts.</div>` : ''}
+      ${c.easy.length ? `<div class="hint">${esc(easyNotes(c.easy))} Stop if anything hurts.</div>` : ''}
       ${state.settings.adjust ? `<div class="hint">${TUNE[state.settings.adjust]} than normal, from your last ratings.</div>` : ''}
       <button class="btn btn-primary btn-block btn-lg" id="h-start">${icon.play} Start workout</button>
-      <div class="hero-links"><button class="btn btn-sm" id="h-see">See workout</button><button class="btn btn-sm" id="h-more">More options</button></div>
+      <div class="hero-links"><button class="btn btn-sm" id="h-see">See workout</button><button class="btn btn-sm" id="h-more">More options</button><button class="btn btn-sm" id="h-edit">Change blocks</button></div>
     </div>`;
 }
 function bindPresetHero(id, v) {
   const change = (patch) => {
-    store.savePreset(id, { ...getPresetCfg(id), ...patch });
+    savePresetPatch(id, patch);
     $('#hero').outerHTML = presetHero(id, $('#hero .eyebrow').textContent);
     bindPresetHero(id, v);
   };
   const c = getPresetCfg(id);
   $$('[data-min]', v).forEach((b) => b.onclick = () => change({ totalMin: +b.dataset.min }));
-  $$('[data-easy]', v).forEach((b) => b.onclick = () => change({ easy: flip(c.easy, b.dataset.easy) }));
+  $$('[data-easy]', v).forEach((b) => b.onclick = () => { setSore(id, b.dataset.easy); change({}); });
+  $('[data-sore]', v).onclick = () => workouts.openEasy(() => change({}));
+  $('#h-edit').onclick = () => workouts.edit(id);
   $$('[data-gear]', v).forEach((b) => b.onclick = () => change({ gear: flip(c.gear, b.dataset.gear) }));
   $('[data-quiet]', v).onclick = () => { saveSettings({ quiet: !state.settings.quiet }); change({}); };
   $('#h-start').onclick = () => startWorkout(buildPreset(id));
@@ -246,68 +265,76 @@ function bindPresetHero(id, v) {
 function openPresetSheet(id, done) {
   const c = getPresetCfg(id);
   const opts = (key, list, fmt = (x) => x) => `<div class="chips" data-k="${key}">${list.map((x) => `<button class="chip" data-v="${x}" aria-pressed="${c[key] === x}">${esc(fmt(x))}</button>`).join('')}</div>`;
-  sheet(`<h2>${esc(STRUCTURED_PRESETS[id].name)} options</h2>
+  sheet(`<h2>${esc(presetById(id).name)} options</h2>
     <p class="muted" style="margin:0">Saved as you change them. The workout always adds up to the time you picked.</p>
     <div class="field"><div class="label">Level</div>${opts('level', LEVELS, cap)}</div>
     <div class="field"><div class="label">Stance</div>${opts('stance', ['orthodox', 'southpaw'], (x) => (x === 'orthodox' ? 'Orthodox (left hand leads)' : 'Southpaw (right hand leads)'))}</div>
-    <div class="field"><div class="label">Shadowboxing round</div>${opts('roundSec', [120, 180, 240], fmtLen)}</div>
-    <div class="field"><div class="label">Active rest</div>${opts('restSec', [30, 45, 60, 90], fmtLen)}</div>
-    <div class="toggle-row" style="margin-top:14px"><div><div class="t">Water breaks</div><div class="d">1 minute, extra to the active rests</div></div><label class="switch"><input type="checkbox" id="p-water" aria-label="Water breaks" ${c.water ? 'checked' : ''}><span></span></label></div>
+    ${planBlocks(presetById(id), c).boxing ? `<div class="field"><div class="label">Round length</div>${opts('roundSec', [60, 120, 180, 240, 300], fmtLen)}</div>
+    <div class="field"><div class="label">Rest between rounds</div>${opts('restSec', [30, 45, 60, 90, 120], fmtLen)}</div>
+    <div class="field"><div class="label">Type of rest</div>${opts('restType', ['active', 'full', 'mix'], (x) => ({ active: 'Active, keep moving', full: 'Full rest', mix: 'Take turns' }[x]))}</div>
+    <div class="field"><div class="label">Combos</div>${opts('comboMode', ['one', 'mix', 'mine'], (x) => ({ one: 'Same combo all round', mix: 'Mixed', mine: 'Only my combos' }[x]))}</div>
+    <div class="toggle-row" style="margin-top:14px"><div><div class="t">Water breaks</div><div class="d">1 minute, on top of the rests</div></div><label class="switch"><input type="checkbox" id="p-water" aria-label="Water breaks" ${c.water ? 'checked' : ''}><span></span></label></div>
     <div class="field" id="p-every" ${c.water ? '' : 'hidden'}><div class="label">Water break every</div>${opts('waterEvery', [2, 3, 4, 5], (x) => `${x} rounds`)}</div>
+` : ''}
     <button class="btn btn-primary btn-block btn-lg" id="p-done" style="margin-top:20px">Done</button>
     <button class="btn btn-block btn-ghost" id="p-reset" style="margin-top:4px">Back to defaults</button>`, (bd, close) => {
-    const save = (patch) => { if (patch.stance) saveSettings({ stance: patch.stance }); store.savePreset(id, { ...getPresetCfg(id), ...patch }); done(); };
+    const save = (patch) => { if (patch.stance) saveSettings({ stance: patch.stance }); savePresetPatch(id, patch); done(); };
     $$('[data-k]', bd).forEach((g) => g.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       $$('button', g).forEach((x) => x.setAttribute('aria-pressed', x === b));
       save({ [g.dataset.k]: /^\d+$/.test(b.dataset.v) ? +b.dataset.v : b.dataset.v });
     });
-    $('#p-water', bd).onchange = (e) => { $('#p-every', bd).hidden = !e.target.checked; save({ water: e.target.checked }); };
+    if ($('#p-water', bd)) $('#p-water', bd).onchange = (e) => { $('#p-every', bd).hidden = !e.target.checked; save({ water: e.target.checked }); };
     $('#p-done', bd).onclick = close;
-    $('#p-reset', bd).onclick = () => { store.savePreset(id, {}); done(); close(); toast('Back to defaults'); };
+    $('#p-reset', bd).onclick = () => { store.dropPreset(id); done(); close(); toast('Back to defaults'); };
   });
 }
 
 // EMOM, AMRAP and Tabata show one row per set, not one per interval.
 function formatRow(w, i) {
   const r = w.rounds[i];
-  if (w.rounds[i - 1]?.set === r.set) return '';
+  if (w.rounds[i - 1]?.set === r.set) return ''; // one row per set
   const all = w.rounds.filter((x) => x.set === r.set);
   const names = r.moves ? r.moves.map((m) => m.name) : [...new Set(all.map((x) => x.exercises[0].name))];
-  const how = { tabata: `${all.length} × ${fmtLen(r.dur)}, taking turns`, emom: 'One move each minute', amrap: 'Loop until time runs out' }[r.fmt];
+  const how = { tabata: `${all.length} × ${fmtLen(r.dur)}, taking turns`, emom: 'One move each minute', amrap: 'Loop until time runs out', circuit: `${r.title} · ${all.length} × ${fmtLen(r.dur)}` }[r.fmt];
   const sec = all.reduce((t, x) => t + x.dur + x.restAfter, 0) - all[all.length - 1].restAfter;
-  return `<div class="round-row combat"><div class="n">${r.set + 1}</div><div style="min-width:0"><div class="t">${esc(names.join(', '))}</div><div class="s wrap">${how}</div></div><div class="d">${fmtLen(sec)}</div></div>
+  return `<div class="round-row combat"><div class="n">${r.fmt === 'circuit' ? '★' : r.n}</div><div style="min-width:0"><div class="t">${esc(names.join(', '))}</div><div class="s wrap">${how}</div></div><div class="d">${fmtLen(sec)}</div></div>
     ${all[all.length - 1].restAfter ? `<div class="rest-row">Rest ${fmtLen(all[all.length - 1].restAfter)}</div>` : ''}`;
 }
 
 function renderStructuredPreview(v) {
   const w = state.preview; const c = w.config;
-  const P = STRUCTURED_PRESETS[w.preset];
-  const badge = { mobility: 'M', warmup: 'W', cooldown: 'C' };
+  const P = presetById(w.preset);
+  const badge = (r) => ({ mobility: 'M', warmup: 'W', cooldown: 'C' }[r.category] || '');
+  const boxing = w.layout.boxing > 0; const unsaved = w.preset === 'draft';
   v.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">Your workout</div><h1>${esc(w.title)}</h1></div><button class="btn btn-sm" id="edit">Back</button></div>
     <div class="plan-head">
       <div class="stat"><b>${Math.round(w.totalSec / 60)}<small>min</small></b><span>Total</span></div>
-      <div class="stat accent"><b>${w.roundCount}</b><span>${P.formatLabel || 'Rounds'}</span></div>
-      <div class="stat"><b>${fmtLen(P.formatLabel ? w.layout.dur : c.roundSec)}</b><span>${P.formatLabel && !c.restSec ? 'Each' : `Rest ${fmtLen(c.restSec)}`}</span></div>
+      <div class="stat accent"><b>${boxing ? w.layout.boxing : w.roundCount || w.rounds.length}</b><span>${P.formatLabel || (boxing ? 'Rounds' : w.roundCount ? 'Exercises' : 'Parts')}</span></div>
+      ${P.formatLabel || boxing ? `<div class="stat"><b>${fmtLen(P.formatLabel ? w.layout.dur : c.roundSec)}</b><span>${!c.restSec ? 'Each' : `Rest ${fmtLen(c.restSec)}`}</span></div>` : `<div class="stat"><b>${w.layout.blocks.length}</b><span>Blocks</span></div>`}
     </div>
-    ${P.formatLabel ? `<div class="chips" style="margin-bottom:12px">${P.minutes.map((m) => `<button class="chip" data-pmin="${m}" aria-pressed="${c.totalMin === m}">${m} min</button>`).join('')}
-      ${EASY_AREAS.filter((a) => P.toggles.includes(a.id)).map((a) => `<button class="chip" data-peasy="${a.id}" aria-pressed="${c.easy.includes(a.id)}">${esc(a.name)}</button>`).join('')}
-      <button class="chip" data-pquiet aria-pressed="${state.settings.quiet}">Quiet, no jumping</button></div>` : ''}
-    <p class="muted" style="margin:0 0 14px;font-size:14px">${P.formatLabel ? esc(P.blurb) : 'Starts light and builds.'} ${c.easy.length ? `${esc(EASY_AREAS.filter((a) => c.easy.includes(a.id)).map((a) => a.note).join(' '))} ` : ''}Stop if anything hurts.</p>
+    ${`<div class="chips" style="margin-bottom:12px">${minuteChips(P, c.totalMin).map((m) => `<button class="chip" data-pmin="${m}" aria-pressed="${c.totalMin === m}">${m} min</button>`).join('')}
+      ${EASY_AREAS.filter((a) => P.toggles.includes(a.id) || c.easy.includes(a.id)).map((a) => `<button class="chip" data-peasy="${a.id}" aria-pressed="${c.easy.includes(a.id)}">${esc(a.name)}</button>`).join('')}
+      <button class="chip" data-pquiet aria-pressed="${!!(state.settings.quiet || c.quiet)}">Quiet, no jumping</button></div>
+    <div class="hero-links" style="margin:0 0 14px"><button class="btn btn-sm" id="p-talk">Change by talking</button><button class="btn btn-sm" id="p-edit">Change blocks</button>${unsaved ? '<button class="btn btn-sm" id="p-save">Save it</button>' : ''}</div>`}
+    <p class="muted" style="margin:0 0 14px;font-size:14px">${P.formatLabel ? esc(P.blurb) : boxing ? { build: 'Starts light and builds.', steady: 'Steady pace all the way.', intervals: 'Easy and hard rounds take turns.' }[c.ramp] : ''} ${c.easy.length ? `${esc(easyNotes(c.easy))} ` : ''}Stop if anything hurts.</p>
     <div class="rounds structured">${w.rounds.map((r, i) => (r.fmt ? formatRow(w, i) : `
-      <div class="round-row${r.kind === 'combat' || r.active ? ' has-swap' : ''} ${r.kind}${r.active ? ' active-rest' : ''}"><div class="n">${r.number || badge[r.block] || ''}</div>
+      <div class="round-row${r.kind === 'combat' || r.active ? ' has-swap' : ''} ${r.kind}${r.active ? ' active-rest' : ''}"><div class="n">${r.number || badge(r)}</div>
         <div style="min-width:0"><div class="t">${esc(r.kind === 'combat' ? r.focus : r.active ? r.exercises[0].name : r.title)}</div><div class="s${r.kind === 'combat' || r.active ? '' : ' wrap'}">${esc(r.kind === 'combat' ? `${r.title} · ${r.intensity}` : r.active ? `Active rest · ${r.exercises[0].cue}` : r.exercises.map((e) => e.name).join(', '))}</div></div>
         <div class="d">${fmtLen(r.dur)}</div>
         ${r.kind === 'combat' || r.active ? `<button class="swap-btn" data-swap="${i}" aria-label="Swap ${esc(r.kind === 'combat' ? r.focus : r.exercises[0].name)}">${icon.swap}</button>` : ''}</div>
-      ${r.water ? `<div class="rest-row">Water break ${fmtLen(r.restAfter)}</div>` : ''}`)).join('')}
+      ${r.restAfter ? `<div class="rest-row">${r.water ? 'Water break' : 'Rest'} ${fmtLen(r.restAfter)}</div>` : ''}`)).join('')}
     </div>
     <div class="sticky-cta actions"><button class="btn btn-lg" id="regen">Shuffle</button><button class="btn btn-primary btn-lg" id="start">${icon.play} Start</button></div>`;
-  $('#edit').onclick = () => { state.preview = null; go('home'); };
-  const redo = (patch) => { store.savePreset(w.preset, { ...getPresetCfg(w.preset), ...patch }); state.preview = buildPreset(w.preset); renderStructuredPreview(v); };
+  $('#edit').onclick = () => { state.preview = null; if (unsaved && state.editor) go('build'); else route(); };
+  const redo = (patch) => { savePresetPatch(w.preset, patch); state.preview = buildPreset(w.preset); renderStructuredPreview(v); };
+  $('#p-edit').onclick = () => { if (unsaved && state.editor) { state.preview = null; go('build'); } else workouts.edit(w.preset); };
+  if ($('#p-save')) $('#p-save').onclick = () => { const d = workouts.asDraft(w.preset); const p = workouts.saveWorkout({ ...d, id: state.editor?.id, name: state.editor?.name || workouts.freeName(P.name === 'Your workout' ? 'My workout' : P.name) }); state.editor = null; state.preview = buildPreset(p.id); renderStructuredPreview(v); toast(`${p.name} saved`); };
+  workouts.bindTalk($('#p-talk'), () => workouts.asDraft(w.preset), (d) => { state.preview = workouts.tryOut(d); renderStructuredPreview(v); });
   $$('[data-pmin]', v).forEach((b) => b.onclick = () => redo({ totalMin: +b.dataset.pmin }));
-  $$('[data-peasy]', v).forEach((b) => b.onclick = () => redo({ easy: flip(c.easy, b.dataset.peasy) }));
-  $$('[data-pquiet]', v).forEach((b) => b.onclick = () => { saveSettings({ quiet: !state.settings.quiet }); redo({}); });
+  $$('[data-peasy]', v).forEach((b) => b.onclick = () => { setSore(w.preset, b.dataset.peasy); redo({}); });
+  $$('[data-pquiet]', v).forEach((b) => b.onclick = () => { const on = state.settings.quiet || c.quiet; if (!on || state.settings.quiet) saveSettings({ quiet: !on }); redo(on && c.quiet ? { quiet: false } : {}); });
   $('#regen').onclick = () => { state.preview = buildPreset(w.preset, (Math.random() * 2 ** 32) >>> 0); renderStructuredPreview(v); toast('New combos and exercises'); };
   $('#start').onclick = () => startWorkout(w);
   $$('[data-swap]', v).forEach((b) => b.onclick = () => { const n = w.swap(+b.dataset.swap); const y = window.scrollY; renderStructuredPreview(v); window.scrollTo(0, y); if (n) toast(`Swapped in ${n}`); });
@@ -427,9 +454,18 @@ const COMBO_HINT = {
 function renderTrain(v) {
   if (state.preview?.preset) return renderStructuredPreview(v);
   if (state.preview) return renderPreview(v);
+  return workouts.render(v);
+}
+
+function renderMix(v) {
   const c = state.config;
   v.innerHTML = `
-    <div class="page-head"><div><div class="eyebrow">Workout builder</div><h1>Train</h1></div></div>
+    <div class="page-head"><div><div class="eyebrow">Mix by category</div><h1>Quick mix</h1></div><button class="btn btn-sm" id="x-back">Back</button></div>
+    <div class="section" style="margin-top:0"><h2>Programs <small>Tap to load</small></h2>
+      <button class="preset wide" id="quick"><b>Last setup</b><span>${esc(configSummary(c))}</span></button>
+      <div class="presets">${PRESETS.map((p) => `<button class="preset" data-preset="${p.id}"><b>${esc(p.name)}</b><span>${esc(p.blurb)}</span></button>`).join('')}</div>
+    </div>
+
     <div class="card">
       <div class="field" style="margin-top:0"><label for="f-total">Total duration <output id="o-total">${c.totalMin} min</output></label>
         <input type="range" id="f-total" min="5" max="90" step="5" value="${c.totalMin}" aria-label="Total duration in minutes"></div>
@@ -458,6 +494,15 @@ function renderTrain(v) {
     </div>
     <div class="sticky-cta"><button class="btn btn-primary btn-block btn-lg" id="gen">Generate workout</button></div>
   `;
+  $('#x-back').onclick = () => go('train');
+  $('#quick').onclick = () => { state.preview = generateWorkout(state.config, state.settings); go('train'); };
+  $$('[data-preset]', v).forEach((b) => b.onclick = () => {
+    const p = PRESETS.find((x) => x.id === b.dataset.preset);
+    state.config = { ...state.config, ...p.config };
+    store.saveConfig(state.config);
+    state.preview = generateWorkout(state.config, state.settings);
+    go('train');
+  });
   const update = (patch) => { state.config = { ...state.config, ...patch }; store.saveConfig(state.config); };
   const total = $('#f-total');
   setRangeFill(total);
@@ -502,7 +547,7 @@ function renderTrain(v) {
     if (!state.config.categories.length) { toast('Pick at least one training category'); return; }
     if (state.config.comboMode === 'mine' && !parseComboList(state.config.myCombos).length) { toast('Type at least one combo, like 1-2-3'); return; }
     state.preview = generateWorkout(state.config, state.settings);
-    renderTrain(v); window.scrollTo(0, 0);
+    go('train');
   };
 }
 
@@ -522,7 +567,7 @@ function renderPreview(v) {
   v.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">${w.routine ? 'Guided stretch' : w.plan ? `${esc(WEEK_PLAN.find((d) => d.id === w.plan)?.day || '')} plan · ${esc(cap(c.intensity))} · ${esc(cap(c.level))}` : 'Your workout'}</div><h1>${esc(w.title || `${cap(c.intensity)} · ${cap(c.level)}`)}</h1></div>
       <button class="btn btn-sm" id="edit">${w.routine ? 'Back' : 'Edit'}</button></div>
-    ${w.routine ? `<p class="muted" style="margin:-4px 0 14px">${esc(ROUTINES[w.routine].blurb)} Stop anything that causes sharp pain.</p>` : ''}
+    ${w.routine ? `<p class="muted" style="margin:-4px 0 14px">${esc(ROUTINES[w.routine].blurb)} Stop anything that causes sharp pain.</p>` : state.settings.easy.some((x) => x.startsWith('arm')) ? '<p class="muted" style="margin:-4px 0 14px">Exercises here go easy on your arm, but the punch calls don’t. For that, use Jordi or one of your own workouts.</p>' : ''}
     <div class="plan-head">
       <div class="stat"><b>${tm.v}<small>${tm.u}</small></b><span>Total</span></div>
       <div class="stat accent"><b>${w.rounds.length}</b><span>${w.routine ? 'Blocks' : 'Rounds'}</span></div>
@@ -536,7 +581,7 @@ function renderPreview(v) {
     </div>
     <div class="sticky-cta${w.routine ? '' : ' actions'}">${w.routine ? '' : '<button class="btn btn-lg" id="regen">Shuffle</button>'}<button class="btn btn-primary btn-lg${w.routine ? ' btn-block' : ''}" id="start">${icon.play} Start</button></div>
   `;
-  $('#edit').onclick = () => { state.preview = null; if (w.routine) go('home'); else renderTrain(v); };
+  $('#edit').onclick = () => { state.preview = null; go(w.routine ? 'home' : 'mix'); };
   if ($('#regen')) $('#regen').onclick = () => {
     state.preview = Object.assign(generateWorkout(state.config, state.settings), w.plan ? { title: w.title, plan: w.plan } : {});
     renderPreview(v); toast('New combinations generated');
@@ -629,12 +674,12 @@ function startWorkout(workout) {
         else if (workout.preset) voice.rate = state.settings.voiceRate;
         if (seg.kind === 'work' && r.active) { sound.bellEnd(); vibrate([80, 60, 80]); }
         else if (seg.kind === 'work') { sound.bellStart(); vibrate([120]); }
-        else if (seg.water || (seg.kind === 'rest' && seg.dur < 20)) { sound.beep(true); vibrate([80]); }
+        else if (seg.water || (seg.kind === 'rest' && (seg.dur < 20 || (r.fmt && seg.dur <= 30)))) { sound.beep(true); vibrate([80]); }
         else if (seg.kind === 'rest') { sound.bellEnd(); vibrate([80, 60, 80]); showCoach(ROUND_END_LINES[seg.roundIdx % ROUND_END_LINES.length]); }
         render(true);
       },
       cue(c) {
-        if (c.kind === 'rest' && !engine.seg.water && engine.seg.dur >= 20) {
+        if (c.kind === 'rest' && !engine.seg.water && engine.seg.dur >= 20 && !(engine.round.fmt && engine.seg.dur <= 30)) {
           // round end line first, then the rest guidance
           voice.speak(`${ROUND_END_LINES[(engine.seg.roundIdx - 1) % ROUND_END_LINES.length]} ${c.say}`);
         } else voice.speak(c.say);
@@ -692,13 +737,13 @@ function startWorkout(workout) {
 
     let big = ''; let sub = ''; let pace = ''; let next = '';
     if (seg.water) {
-      big = 'Water'; sub = 'Sip and keep walking.'; next = `Next<b>Round ${r.number} · ${esc(r.focus)}</b>`;
+      big = 'Water'; sub = 'Sip and keep walking.'; next = `Next<b>${r.number ? `Round ${r.number} · ${esc(r.focus)}` : esc(r.title)}</b>`;
     } else if (seg.kind === 'prep') {
       big = 'Get ready'; sub = `${r.title}${r.focus ? ` · ${r.focus}` : ''}`;
       next = r.exercises ? `Next<b>${esc(r.exercises[0].name)}</b>` : '';
     } else if (seg.kind === 'rest') {
       big = 'Rest'; sub = 'Breathe. Shake it out. Hydrate.';
-      next = r.fmt ? `Next<b>${esc(r.moves ? r.moves.map((m) => m.name).join(', ') : r.nextSay)}</b>` : `Next<b>Round ${r.number} · ${esc(r.title)}${r.kind === 'combat' ? ` · ${esc(r.focus)}` : r.exercises ? ` · ${esc(r.exercises[0].name)}` : ''}</b>`;
+      next = r.fmt ? `Next<b>${esc(r.moves ? r.moves.map((m) => m.name).join(', ') : r.nextSay)}</b>` : workout.preset && !r.number ? `Next<b>${esc(r.title)}</b>` : `Next<b>Round ${r.number} · ${esc(r.title)}${r.kind === 'combat' ? ` · ${esc(r.focus)}` : r.exercises ? ` · ${esc(r.exercises[0].name)}` : ''}</b>`;
     } else if (r.exercises) {
       const cur = engine.currentExercise();
       big = cur.ex.name; sub = `${cur.ex.cue}`;
@@ -756,7 +801,6 @@ function startWorkout(workout) {
     L.setEasy = (list) => {
       const idx = engine.seg.roundIdx;
       workout.setEasy(list, idx, engine.currentExercise()?.idx || 0);
-      store.savePreset(workout.preset, { ...getPresetCfg(workout.preset), easy: list });
       changed(idx, 'Okay, changed.');
     };
   }
@@ -798,10 +842,10 @@ function startWorkout(workout) {
 function openVolumeSheet() {
   const s = state.settings;
   const W = state.live?.workout;
-  const areas = W?.preset ? EASY_AREAS.filter((a) => STRUCTURED_PRESETS[W.preset].toggles.includes(a.id)) : [];
+  const areas = W?.preset ? EASY_AREAS : [];
   const easyNow = W?.preset ? getPresetCfg(W.preset).easy : [];
   sheet(`<h2>Sound &amp; coach</h2>
-    ${areas.map((a) => `<div class="toggle-row"><div><div class="t">${esc(a.name)}</div><div class="d">Changes the rest of this workout. Stop if it still hurts.</div></div><label class="switch"><input type="checkbox" data-area="${a.id}" aria-label="${esc(a.name)}" ${easyNow.includes(a.id) ? 'checked' : ''}><span></span></label></div>`).join('')}
+    ${areas.length ? `<details class="more"><summary>Something hurts?</summary><p class="hint">Changes the rest of this workout. Stop if it still hurts.</p>` : ''}${areas.map((a) => `<div class="toggle-row"><div><div class="t">${esc(a.name)}</div><div class="d">${esc(a.note)}</div></div><label class="switch"><input type="checkbox" data-area="${a.id}" aria-label="${esc(a.name)}" ${easyNow.includes(a.id) ? 'checked' : ''}><span></span></label></div>`).join('')}${areas.length ? '</details>' : ''}
     <div class="toggle-row"><div><div class="t">Pro videos</div><div class="d">Shows a pro breaking down the combos during shadow, defense and footwork rounds</div></div><label class="switch"><input type="checkbox" id="svis" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
     <div class="field"><label>Voice coach <output id="ov">${Math.round(s.voiceVolume * 100)}%</output></label><input type="range" id="sv" min="0" max="1" step="0.05" value="${s.voiceVolume}"></div>
     <div class="field"><label>Bells &amp; beeps <output id="os">${Math.round(s.soundVolume * 100)}%</output></label><input type="range" id="ss" min="0" max="1" step="0.05" value="${s.soundVolume}"></div>
@@ -813,7 +857,7 @@ function openVolumeSheet() {
     sv.onchange = () => voice.speak('One, two.');
     ss.oninput = () => { setRangeFill(ss); $('#os', bd).textContent = `${Math.round(ss.value * 100)}%`; saveSettings({ soundVolume: +ss.value }); };
     ss.onchange = () => sound.beep(true);
-    $$('[data-area]', bd).forEach((i) => i.onchange = () => state.live?.setEasy?.(flip(getPresetCfg(W.preset).easy, i.dataset.area)));
+    $$('[data-area]', bd).forEach((i) => i.onchange = () => { setSore(W.preset, i.dataset.area); state.live?.setEasy?.(getPresetCfg(W.preset).easy); });
     $('#svis', bd).onchange = (e) => {
       saveSettings({ videoCoach: e.target.checked });
       state.live?.updateVideo?.();
@@ -1120,6 +1164,8 @@ function renderSettings(v) {
       <div class="field"><label for="s-voice">Coach voice</label><select id="s-voice"><option value="">Automatic (best available)</option></select></div>
       <div class="field"><label>Voice volume <output id="o-vv">${Math.round(s.voiceVolume * 100)}%</output></label><input type="range" id="s-vv" min="0" max="1" step="0.05" value="${s.voiceVolume}"></div>
       <div class="field"><label>Speaking speed <output id="o-vr">${s.voiceRate.toFixed(2)}×</output></label><input type="range" id="s-vr" min="0.8" max="1.4" step="0.05" value="${s.voiceRate}"></div>
+      <div class="field"><div class="label">Call punches by</div><div class="seg" id="s-call">${[['number', 'Number (one, two)'], ['name', 'Name (jab, cross)']].map(([x, l]) => `<button data-v="${x}" aria-pressed="${s.callStyle === x}">${l}</button>`).join('')}</div></div>
+      <div class="field"><div class="label">Time between calls</div><div class="seg" id="s-gap">${[[1.5, 'More'], [1, 'Normal'], [0.7, 'Less']].map(([x, l]) => `<button data-v="${x}" aria-pressed="${s.callGap === x}">${l}</button>`).join('')}</div></div>
       <div class="field"><div class="label">Motivation</div><div class="seg" id="s-mot">${['off', 'low', 'normal', 'high'].map((x) => `<button data-v="${x}" aria-pressed="${s.motivation === x}">${x}</button>`).join('')}</div></div>
       <button class="btn btn-block" id="t-voice" style="margin-top:18px">${icon.mic} Test voice</button>
       ${voice.supported ? '' : '<p class="hint">Speech is not supported in this browser.</p>'}
@@ -1140,6 +1186,10 @@ function renderSettings(v) {
       <h2>Workout</h2>
       <div class="field"><div class="label">Difficulty <output>${TUNE[s.adjust]}</output></div><div class="chips" id="s-adj">${[-2, -1, 0, 1, 2].map((x) => `<button class="chip" data-v="${x}" aria-pressed="${s.adjust === x}">${TUNE[x]}</button>`).join('')}</div><div class="hint">Moves by itself when you rate a workout.</div></div>
       <div class="toggle-row"><div><div class="t">Quiet mode</div><div class="d">No jumping or running on the spot</div></div><label class="switch"><input type="checkbox" data-s="quiet" aria-label="Quiet mode" ${s.quiet ? 'checked' : ''}><span></span></label></div>
+      <div class="toggle-row"><div><div class="t">Small space</div><div class="d">Nothing that travels across the room</div></div><label class="switch"><input type="checkbox" data-s="small" aria-label="Small space" ${s.small ? 'checked' : ''}><span></span></label></div>
+      <button class="btn btn-block" id="s-easy" style="margin-top:12px">Go easy on: ${esc(EASY_AREAS.filter((a) => s.easy.includes(a.id)).map((a) => a.short.toLowerCase()).join(', ') || 'nothing')}</button>
+      <button class="btn btn-block" id="s-mine" style="margin-top:8px">My exercises and combos</button>
+      <button class="btn btn-block btn-ghost" id="s-setup" style="margin-top:4px">Run quick setup again</button>
       <div class="field"><div class="label">Get-ready countdown</div><div class="chips" id="s-prep">${[5, 10, 15, 20].map((x) => `<button class="chip" data-v="${x}" aria-pressed="${s.prepSec === x}">${x}s</button>`).join('')}</div></div>
       <div class="toggle-row" style="margin-top:10px"><div><div class="t">Keep screen awake</div><div class="d">${wlSupported ? 'Supported on this device' : 'Not supported here. Set Auto-Lock to Never during workouts.'}</div></div><label class="switch"><input type="checkbox" data-s="wakeLock" ${s.wakeLock ? 'checked' : ''}><span></span></label></div>
       <div class="toggle-row"><div><div class="t">Vibration</div><div class="d">Buzz on round start and end (Android)</div></div><label class="switch"><input type="checkbox" data-s="vibrate" ${s.vibrate ? 'checked' : ''}><span></span></label></div>
@@ -1151,7 +1201,7 @@ function renderSettings(v) {
       <button class="btn btn-block btn-ghost btn-danger" id="d-clear" style="margin-top:10px">Clear history</button>
       <button class="btn btn-block btn-ghost" id="d-reset" style="margin-top:4px">Reset settings</button>
     </div>
-    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v2.2<br>Works offline once installed.</p>
+    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v2.3<br>Works offline once installed.</p>
   `;
   // voices
   const sel = $('#s-voice');
@@ -1177,7 +1227,10 @@ function renderSettings(v) {
     $$('button', $(id)).forEach((x) => x.setAttribute('aria-pressed', x === b));
     saveSettings({ [key]: num ? +b.dataset.v : b.dataset.v });
   });
-  segPick('#s-mot', 'motivation'); segPick('#s-prep', 'prepSec', true);
+  segPick('#s-mot', 'motivation'); segPick('#s-prep', 'prepSec', true); segPick('#s-call', 'callStyle'); segPick('#s-gap', 'callGap', true);
+  $('#s-easy').onclick = () => workouts.openEasy(() => { $('#s-easy').textContent = `Go easy on: ${EASY_AREAS.filter((a) => state.settings.easy.includes(a.id)).map((a) => a.short.toLowerCase()).join(', ') || 'nothing'}`; });
+  $('#s-mine').onclick = () => workouts.openMine();
+  $('#s-setup').onclick = () => workouts.openSetup((ok) => { if (ok) go('home'); });
   $('#t-voice').onclick = () => { voice.unlock(); voice.speak('Round one. Jab, cross, hook. One, two, three. Slip. Two. Good work.'); };
   $('#t-start').onclick = () => { sound.unlock(); sound.bellStart(); };
   $('#t-end').onclick = () => { sound.unlock(); sound.bellEnd(); };
@@ -1190,7 +1243,7 @@ function renderSettings(v) {
   };
   $('#d-import').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { const n = store.importAll(await f.text()); state.settings = store.getSettings(); applySettings(); toast(`Imported ${n} workout${n === 1 ? '' : 's'}`); route(); } catch (err) { toast(err.message || 'Import failed'); }
+    try { const n = store.importAll(await f.text()); state.settings = store.getSettings(); applySettings(); syncMine(); toast(`Imported ${n} workout${n === 1 ? '' : 's'}`); route(); } catch (err) { toast(err.message || 'Import failed'); }
   };
   let armed = false;
   $('#d-clear').onclick = (e) => {
@@ -1201,7 +1254,10 @@ function renderSettings(v) {
 }
 
 // ---------- boot ----------
+const workouts = createWorkouts({ $, $$, esc, cap, fmtLen, icon, state, sheet, toast, go, saveSettings, sound, voice, getPresetCfg, buildPreset, startWorkout, setRangeFill });
+if (firstVisit) saveSettings({ homePreset: 'beginner20', weekGoal: 3 }); // good to go even if the setup is skipped
 route();
+if (firstVisit) workouts.openSetup(() => route());
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     const hadController = !!navigator.serviceWorker.controller;

@@ -127,10 +127,32 @@ export const GEAR = [
 ].filter((g) => ALLOWED_GEAR.includes(g.id));
 
 // Areas people can go easy on. side matters for arms, because it decides which punches are called.
+// area = what gets swapped out (exercises tagged with it in LOADS or `loads`). impact: also no jumping.
 export const EASY_AREAS = [
-  { id: 'arm-left', area: 'arm', side: 'left', name: 'Go easy on my left arm', note: 'Right-hand combos, slips and rolls only. No push-ups or planks.' },
-  { id: 'arm-right', area: 'arm', side: 'right', name: 'Go easy on my right arm', note: 'Left-hand combos, slips and rolls only. No push-ups or planks.' },
+  { id: 'arm-left', area: 'arm', side: 'left', name: 'Go easy on my left arm', short: 'Left arm', note: 'Right-hand combos, slips and rolls only. No push-ups or planks.' },
+  { id: 'arm-right', area: 'arm', side: 'right', name: 'Go easy on my right arm', short: 'Right arm', note: 'Left-hand combos, slips and rolls only. No push-ups or planks.' },
+  { id: 'shoulder', area: 'shoulder', name: 'Go easy on my shoulders', short: 'Shoulder', note: 'No push-ups, planks or arms overhead. Punch light.' },
+  { id: 'wrist', area: 'wrist', name: 'Go easy on my wrists', short: 'Wrist', note: 'No weight on your hands. Punch light, wrists straight.' },
+  { id: 'back', area: 'back', impact: true, name: 'Go easy on my back', short: 'Back', note: 'No jumping, sit-ups, twists or hinging.' },
+  { id: 'knee', area: 'knee', impact: true, name: 'Go easy on my knees', short: 'Knee', note: 'No jumping, squats, lunges, ducks or rolls.' },
+  { id: 'ankle', area: 'ankle', impact: true, name: 'Go easy on my ankles', short: 'Ankle', note: 'No jumping, and gentler footwork.' },
 ];
+
+// Which exercises lean on which area. Jumping ones are already covered by `loud`.
+const LOADS = {
+  shoulder: ['Step-out jacks', 'March jacks', 'Jumping jacks', 'Star jumps', 'Arm circles', 'Shoulder pass-throughs'],
+  wrist: ['Push-ups', 'Push-ups, 2 second pause', 'Wide push-ups', 'Diamond push-ups', 'Clap push-ups', 'Knee push-ups', 'Pike push-ups', 'Archer push-ups', 'Decline push-ups', 'Floor dips', 'Chair dips',
+    'Plank shoulder taps', 'Mountain climbers', 'Bear crawl', 'Inchworms', 'Step-back burpees', 'Burpees', 'Sprawls', 'Sprawl to 1 2 3', 'Burpee to 4 punches', 'Cat cow', 'Thoracic rotations', 'World’s greatest stretch'],
+  back: ['Superman holds', 'Good mornings', 'Single-leg Romanian deadlift', 'Russian twists', 'Leg raises', 'V-ups', 'Tuck-ups', 'Hollow body hold', 'Flutter kicks', 'Reverse crunches', 'Crunches', 'Bicycle crunches',
+    'Rotational lunges', 'Torso twists', 'Lying twist', 'Side bends', 'Standing knee to elbow', 'Step-back burpees', 'Inchworms', 'Bear crawl', 'Dragon flag negatives'],
+  knee: ['Tempo squats', 'Reverse lunges', 'Wall sit', 'Rotational lunges', 'Bulgarian split squats', 'Split squats', 'Pistol squat progression', 'Bodyweight squats', 'Walking lunges', 'Squat to punch', 'Speed squats',
+    'Squat to knee drive', 'Step-back burpees', 'Squat and slip', 'Squat pulses', 'Squat and roll', 'Lunge to knee drive', 'Mountain climbers', 'Bear crawl', 'Lateral shuffles', 'Skater steps', 'Knee push-ups',
+    'Deep squat hold', '90 90 hip switches', 'World’s greatest stretch', 'Hip flexor stretch', 'Child’s pose', 'Cat cow', 'Thoracic rotations', 'Quad stretch', 'Goblet squats'],
+  ankle: ['Calf raises', 'Single-leg Romanian deadlift', 'Split squats', 'Bulgarian split squats', 'Pistol squat progression', 'Walking lunges', 'Rotational lunges', 'Lateral shuffles', 'Skater steps', 'Lunge to knee drive',
+    'Squat to knee drive', 'Ankle rocks', 'Footwork: glide'],
+};
+// Needs room to travel, so small space mode leaves it out.
+const ROOMY = ['Walking lunges', 'Lateral shuffles', 'Skater jumps', 'Skater steps', 'Bear crawl', 'Inchworms', 'Footwork: angles', 'Footwork: glide'];
 
 const ALL_EXERCISES = {
   strength: [
@@ -289,8 +311,8 @@ const ALL_EXERCISES = {
     ex('Footwork: glide', 'Glide side to side in your stance. No bouncing.', 0, { quiet: true, calls: [[20, 'Step in, step out.'], [40, 'Now pivots, both ways.']] }),
   ],
   lightshadow: [
-    ex('Light shadowboxing', 'Just the jab. Loose and easy.', 0, { loads: ['arm'], calls: [[20, 'Add the cross. One, two.'], [40, 'Add a slip after the two.']] }),
-    ex('Light shadowboxing: straight shots', 'Easy one twos. Hands back to the chin.', 0, { loads: ['arm'], calls: [[20, 'Step in with the jab.'], [40, 'Finish with an easy hook.']] }),
+    ex('Light shadowboxing', 'Just the jab. Loose and easy.', 0, { loads: ['punch'], calls: [[20, 'Add the cross. One, two.'], [40, 'Add a slip after the two.']] }),
+    ex('Light shadowboxing: straight shots', 'Easy one twos. Hands back to the chin.', 0, { loads: ['punch'], calls: [[20, 'Step in with the jab.'], [40, 'Finish with an easy hook.']] }),
     ex('Light shadowboxing, {good} hand only', 'Keep the {sore} hand resting by your chin.', 0, { oneArm: true, calls: [[20, 'Add slips, side to side.'], [40, 'Add a roll, then one easy {good} hand.']] }),
   ],
   bagwork: [
@@ -312,10 +334,40 @@ const ALL_EXERCISES = {
   ],
 };
 
+Object.values(ALL_EXERCISES).flat().forEach((e) => {
+  const areas = Object.keys(LOADS).filter((a) => LOADS[a].includes(e.name));
+  if (areas.length) e.loads = [...(e.loads || []), ...areas];
+  if (ROOMY.includes(e.name)) e.roomy = true;
+});
+
 export const EXERCISES = Object.fromEntries(Object.entries(ALL_EXERCISES).map(([cat, list]) => [cat, list.filter(allowed)]));
 
 // Quiet mode: no jumping, and the no-jump versions step in.
 export const noiseOk = (e, quiet) => (quiet ? !e.loud : !e.quiet);
+
+// Does this exercise fit the person right now: noise, space, sore areas and their never-show list.
+export function fitsPerson(e, s = {}) {
+  const on = EASY_AREAS.filter((a) => (s.easy || []).includes(a.id));
+  const areas = on.map((a) => a.area);
+  if (!noiseOk(e, s.quiet || on.some((a) => a.impact))) return false;
+  if (s.small && e.roomy) return false;
+  if ((s.never || []).includes(e.name) || (s.skip || []).includes(e.group)) return false;
+  if (e.oneArm && areas.filter((a) => a === 'arm').length !== 1) return false;
+  return !(e.loads || []).some((l) => areas.includes(l) || (l === 'arm' && areas.includes('shoulder')) || (l === 'punch' && areas.includes('arm')));
+}
+
+// The person's own exercises and combos join the lists the app picks from.
+export const MY_COMBOS = [];
+export function useMine({ exercises = [], combos = [] }) {
+  Object.keys(EXERCISES).forEach((c) => { EXERCISES[c] = EXERCISES[c].filter((e) => !e.mine); });
+  exercises.forEach((m) => {
+    const e = ex(m.name, m.note || 'Your own exercise.', 0, { mine: true, group: m.group, heat: m.heat || 2, where: m.where, link: m.link });
+    if (m.loud) e.loud = true;
+    if (m.arms) e.loads = ['arm', 'wrist'];
+    EXERCISES[['cardio', 'full'].includes(m.group) ? 'conditioning' : 'calisthenics'].push(e);
+  });
+  MY_COMBOS.splice(0, MY_COMBOS.length, ...combos);
+}
 
 // Motivational phrases — drawn from a shuffle bag so they never repeat back-to-back.
 export const MOTIVATION = {
@@ -366,6 +418,8 @@ export const DEFAULT_CONFIG = {
 // ---------- Same-combo rounds ----------
 // Combos for structured presets, written the way you would say them (same format as "My combos").
 // One-hand combos are what gets used when an arm is being rested.
+// For when both arms need a rest: head movement only.
+export const NO_PUNCH_LIBRARY = ['slip', 'slipslip', 'slip slipslip', 'slip roll', 'roll slip', 'duck slip', 'slip duck', 'rollroll slip', 'slip pull', 'slipslip roll'];
 export const COMBO_LIBRARY = [
   '1-2', '1-1-2', '1-2-1', '1-2-3', '2-3-2', '1-3-2', '1-1-3', '3-2-3', '1-6-3', '1-2b', '1-2b-3', '1-2-3b',
   '1-2-3-2', '1-1-2-3', '1-6-3-2', '1-2-5-2', '5-2-3', '3b-3-2', '1-2-3b-3', '1-2-3-4', '1-5-3-2', '1-2-3-5',
@@ -394,8 +448,67 @@ export const SLOTS = {
   core: { cats: ['calisthenics', 'strength'], groups: ['core'] },
   legs: { cats: ['strength', 'calisthenics', 'conditioning'], groups: ['legs'] },
   mix: { cats: ['strength', 'calisthenics', 'conditioning'], groups: ['full', 'upper'] },
+  upper: { cats: ['strength', 'calisthenics'], groups: ['upper'] },
+  full: { cats: ['conditioning', 'strength', 'calisthenics'], groups: ['full'] },
   gear: { cats: ['bagwork', 'noodlework'] },
 };
+
+// ---------- Building blocks ----------
+// What people can put in their own workout. A saved workout only stores the block's key and minutes
+// ({ k: 'core', min: 10 }), so a new sport or style is one new entry here.
+const circuit = (name, groups, about) => ({ name, title: name, type: 'circuit', category: 'conditioning', groups, about, min: 10, least: 3 });
+const RAMP = [[0.2, 'light'], [0.65, 'moderate'], [1, 'high']];
+const RESTS = ['cardio', 'core', 'legs', 'mix'];
+export const BLOCK_KINDS = {
+  mobility: { name: 'Mobility', title: 'Mobility', type: 'moves', category: 'mobility', each: 40, easy: true, min: 5, least: 2, about: 'Loosen up your joints' },
+  warmup: { name: 'Warm-up', title: 'Warm-up', type: 'slots', category: 'warmup', each: 60, maxHeat: 1, easy: true, min: 5, least: 1, slots: ['cardio', 'strength', 'footwork', 'shadow', 'calisthenics'], about: 'A minute each, easy pace' },
+  boxing: { name: 'Shadowboxing', title: 'Shadowboxing', type: 'rounds', category: 'shadow', ramp: RAMP, rests: RESTS, min: 20, least: 3, about: 'Rounds with combos called out' },
+  footwork: { name: 'Footwork', title: 'Footwork', type: 'rounds', category: 'footwork', mixed: true, ramp: RAMP, rests: RESTS, min: 10, least: 3, about: 'Rounds of moving, pivots and angles' },
+  defense: { name: 'Defense', title: 'Defense', type: 'rounds', category: 'defense', mixed: true, ramp: RAMP, rests: RESTS, min: 10, least: 3, about: 'Rounds of slips, rolls and counters' },
+  cardio: circuit('Cardio', ['cardio'], 'Keeps your heart rate up'),
+  full: circuit('Full body', ['full', 'legs', 'upper', 'core'], 'A bit of everything'),
+  core: circuit('Core', ['core'], 'Abs and lower back'),
+  legs: circuit('Legs', ['legs'], 'Squats, lunges, bridges'),
+  upper: circuit('Upper body', ['upper'], 'Push-ups, dips, shoulders'),
+  tabata: { name: 'Tabata', title: 'Tabata', type: 'format', category: 'conditioning', format: 'tabata', work: 20, rest: 10, reps: 8, between: 60, min: 9, least: 4, pairs: [[['cardio', 'full'], ['core']], [['legs'], ['upper', 'full']]], about: '20 seconds on, 10 off' },
+  emom: { name: 'EMOM', title: 'EMOM', type: 'format', category: 'conditioning', format: 'emom', chunk: 8, min: 8, least: 4, moves: [['full'], ['core'], ['legs', 'cardio'], ['upper']], about: 'Reps every minute, rest until the bell' },
+  amrap: { name: 'AMRAP', title: 'AMRAP', type: 'format', category: 'conditioning', format: 'amrap', longest: 600, between: 60, min: 10, least: 4, moves: [['full'], ['core'], ['legs', 'cardio'], ['upper']], about: 'Loop 4 moves until time runs out' },
+  cooldown: { name: 'Cooldown', title: 'Cooldown', type: 'moves', category: 'cooldown', each: 40, easy: true, min: 5, least: 2, about: 'Slow down and stretch' },
+};
+// What the active rests between boxing rounds work on.
+export const REST_FOCUS = {
+  mix: { name: 'Mix', slots: null },
+  cardio: { name: 'Cardio', slots: ['cardio'] },
+  core: { name: 'Core', slots: ['core'] },
+  legs: { name: 'Legs', slots: ['legs'] },
+  upper: { name: 'Upper body', slots: ['upper'] },
+  full: { name: 'Full body', slots: ['full', 'cardio'] },
+};
+export const BASE_CONFIG = {
+  totalMin: 30, level: 'intermediate', gear: [], easy: [], roundSec: 180, restSec: 60, restType: 'active', restFocus: 'mix',
+  water: true, waterEvery: 4, waterSec: 60, ramp: 'build', comboMode: 'one', comboLen: 'normal', work: 40, workRest: 20,
+};
+
+// Quick setup goals. main = how the time after warm-up and before cooldown is shared out.
+export const GOALS = [
+  { id: 'weight', name: 'Lose weight', main: { boxing: 3, cardio: 1.5, core: 1 } },
+  { id: 'boxing', name: 'Boxing skill', main: { footwork: 1, boxing: 3, defense: 1 }, config: { restType: 'full' } },
+  { id: 'endurance', name: 'Endurance', main: { boxing: 2, cardio: 2 } },
+  { id: 'strength', name: 'Strength', main: { upper: 1, legs: 1, core: 1 }, config: { work: 40, workRest: 30 } },
+  { id: 'muscle', name: 'Build muscle', main: { upper: 1.3, legs: 1.3, core: 0.8 }, config: { work: 45, workRest: 30 } },
+  { id: 'mobility', name: 'Mobility', main: { mobility: 1 } },
+  { id: 'general', name: 'General fitness', main: { boxing: 2, full: 1.5, core: 1 } },
+];
+
+// Ready-made workouts. Copy one to change its structure.
+export const READY_MADE = [
+  { id: 'beginner20', name: 'Beginner 20', blurb: 'Short rounds and plenty of rest.', blocks: [{ k: 'warmup', min: 4 }, { k: 'boxing', min: 9 }, { k: 'full', min: 4 }, { k: 'cooldown', min: 3 }], config: { level: 'beginner', roundSec: 120, restType: 'full', ramp: 'steady', workRest: 30, work: 30 } },
+  { id: 'fatburn', name: 'Fat burn', blurb: 'Keep moving, keep sweating.', blocks: [{ k: 'warmup', min: 4 }, { k: 'boxing', min: 12 }, { k: 'cardio', min: 8 }, { k: 'core', min: 3 }, { k: 'cooldown', min: 3 }], config: { roundSec: 120, restSec: 45, ramp: 'intervals' } },
+  { id: 'skills', name: 'Boxing skills', blurb: 'Footwork, combos and defense.', blocks: [{ k: 'mobility', min: 3 }, { k: 'warmup', min: 3 }, { k: 'footwork', min: 8 }, { k: 'boxing', min: 15 }, { k: 'defense', min: 8 }, { k: 'cooldown', min: 3 }], config: { restType: 'full' } },
+  { id: 'strong', name: 'No equipment strength', blurb: 'Upper body, legs and core.', blocks: [{ k: 'warmup', min: 4 }, { k: 'upper', min: 8 }, { k: 'legs', min: 8 }, { k: 'core', min: 6 }, { k: 'cooldown', min: 4 }], config: { work: 40, workRest: 30 } },
+  { id: 'apartment', name: 'Quiet 25', blurb: 'No jumping, small space.', blocks: [{ k: 'warmup', min: 3 }, { k: 'boxing', min: 11 }, { k: 'full', min: 8 }, { k: 'cooldown', min: 3 }], config: { roundSec: 120, quiet: true, small: true } },
+  { id: 'core15', name: 'Core 15', blurb: 'Quick abs session.', blocks: [{ k: 'warmup', min: 2 }, { k: 'core', min: 11 }, { k: 'cooldown', min: 2 }], config: {} },
+].map((p) => ({ ...p, ready: true, toggles: [], config: { ...BASE_CONFIG, ...p.config, totalMin: p.blocks.reduce((t, b) => t + b.min, 0) } }));
 
 export const STRUCTURED_PRESETS = {
   jordi: {
