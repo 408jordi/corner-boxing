@@ -446,3 +446,30 @@ textarea:focus, select:focus { outline: 2px solid var(--red); outline-offset: 1p
 .trim-yt iframe, .trim-yt > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .clip .chain { position: absolute; inset: 0; width: 100%; height: 100%; }
 .clip .chain iframe { width: 100%; height: 100%; border: 0; pointer-events: none; }
+
+/* ---------- Structured presets ---------- */
+.hero > * { position: relative; z-index: 1; }
+.hero .chips { margin-bottom: 10px; }
+.hero .chip { min-height: 44px; font-size: 14px; }
+.hero #h-start { margin-top: 10px; }
+.hero .hint { color: var(--muted); margin: 0 0 6px; }
+.hero-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.hero-links .btn { min-height: 44px; }
+.preset.wide { width: 100%; min-height: 0; margin-bottom: 10px; }
+.round-row.has-swap { grid-template-columns: 36px 1fr auto 44px; gap: 10px; }
+.round-row.active-rest { background: transparent; border-style: dashed; }
+.round-row .s.wrap { white-space: normal; }
+.swap-btn { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--muted); background: var(--card-2); border: 1px solid var(--line); }
+.swap-btn svg { width: 20px; height: 20px; }
+.live-controls.four { grid-template-columns: 1fr 1fr 1.5fr 1fr; }
+@media (max-width: 480px) {
+  .live-controls.four { gap: 8px; }
+  .live-controls.four .btn { padding: 0 4px; font-size: 13px; letter-spacing: .04em; }
+  .live-controls.four .btn-primary { font-size: 16px; }
+}
+#view .rounds.structured .round-row:not(.has-swap) { grid-template-columns: 36px 1fr auto; gap: 10px; }
+/* Phones: the clip box needs a real height, or it collapses to nothing. */
+@media (max-width: 899px) and (orientation: portrait) {
+  #live.has-coach .vid-stage.tall { height: 38vh; }
+  #live.has-coach .vid-stage:not(.tall) { width: 100%; }
+}

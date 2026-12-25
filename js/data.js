@@ -98,83 +98,128 @@ export const FOCI = {
   ],
 };
 
-// Exercise library. lvl = minimum level index; eq = needs equipment ('db' dumbbells/kettlebell).
+// Exercise library: the single place to add exercises. Optional tags on each entry:
+//   lvl    minimum level index (0 beginner, 1 intermediate, 2 advanced)
+//   gear   equipment ids it needs (see GEAR). No gear = bodyweight.
+//   group  cardio | core | legs | upper | full | bag | noodle (what an active rest slot asks for)
+//   heat   1 easy, 2 working, 3 hard (used to build intensity through a workout)
+//   loads  body areas it loads or punches with (see EASY_AREAS), so it can be swapped out
+//   sided  true = coach says "Switch sides" halfway
+//   pos    order inside a mobility or cooldown block: 0 moving, 1 standing, 2 floor, 3 breathing
+//   calls  [seconds, text] coach lines during the exercise
+//   oneArm only used when an arm is being rested; {good} and {sore} become left / right
 const ex = (name, cue, lvl = 0, extra = {}) => ({ name, cue, lvl, ...extra });
+
+// Equipment people can switch on. Add new gear here, then tag exercises with its id.
+export const GEAR = [
+  { id: 'bag', name: 'Heavy bag', note: 'Adds bag work to some active rests' },
+  { id: 'noodle', name: 'Pool noodle', note: 'Adds slip, roll and footwork drills with the noodle' },
+];
+
+// Areas people can go easy on. side matters for arms, because it decides which punches are called.
+export const EASY_AREAS = [
+  { id: 'arm-left', area: 'arm', side: 'left', name: 'Go easy on my left arm', note: 'Right-hand combos, slips and rolls only. No push-ups or planks.' },
+  { id: 'arm-right', area: 'arm', side: 'right', name: 'Go easy on my right arm', note: 'Left-hand combos, slips and rolls only. No push-ups or planks.' },
+];
 
 export const EXERCISES = {
   strength: [
-    ex('Tempo squats', 'Three seconds down, drive up.'),
-    ex('Reverse lunges', 'Alternate legs. Knee kisses the floor.'),
-    ex('Glute bridges', 'Squeeze at the top.'),
-    ex('Push-ups, 2 second pause', 'Pause at the bottom, chest tight.'),
-    ex('Wall sit', 'Thighs parallel. Hold strong.'),
-    ex('Plank shoulder taps', 'Hips still. Tap, tap.'),
-    ex('Calf raises', 'Full range, pause at the top.'),
-    ex('Rotational lunges', 'Lunge and twist toward the front leg.'),
-    ex('Superman holds', 'Lift chest and legs. Squeeze your back.'),
-    ex('Bulgarian split squats', 'Rear foot up. Switch legs halfway.', 1),
-    ex('Single-leg Romanian deadlift', 'Hinge at the hip. Switch legs halfway.', 1),
-    ex('Pike push-ups', 'Hips high. Head toward the floor.', 1),
-    ex('Decline push-ups', 'Feet up. Slow and controlled.', 1),
-    ex('Neck isometrics', 'Press hand into head, resist. Rotate sides.', 1),
-    ex('Archer push-ups', 'Shift your weight side to side.', 2),
-    ex('Pistol squat progression', 'Sit back to a box or go full depth. Switch legs halfway.', 2),
-    ex('Goblet squats', 'Weight at the chest. Elbows inside the knees.', 0, { eq: 'db' }),
-    ex('Dumbbell bent-over rows', 'Flat back. Pull to the hip.', 0, { eq: 'db' }),
-    ex('Dumbbell shoulder press', 'Brace your core. Press overhead.', 0, { eq: 'db' }),
-    ex('Dumbbell Romanian deadlift', 'Soft knees. Hinge and squeeze.', 0, { eq: 'db' }),
-    ex('Renegade rows', 'Wide feet. Row without twisting.', 1, { eq: 'db' }),
-    ex('Kettlebell or dumbbell swings', 'Snap the hips. Arms are just ropes.', 1, { eq: 'db' }),
+    ex('Tempo squats', 'Three seconds down, drive up.', 0, { group: 'legs', heat: 2 }),
+    ex('Reverse lunges', 'Alternate legs. Knee kisses the floor.', 0, { group: 'legs', heat: 2 }),
+    ex('Glute bridges', 'Squeeze at the top.', 0, { group: 'legs', heat: 1 }),
+    ex('Push-ups, 2 second pause', 'Pause at the bottom, chest tight.', 0, { group: 'upper', heat: 2, loads: ['arm'] }),
+    ex('Wall sit', 'Thighs parallel. Hold strong.', 0, { group: 'legs', heat: 2 }),
+    ex('Plank shoulder taps', 'Hips still. Tap, tap.', 0, { group: 'core', heat: 2, loads: ['arm'] }),
+    ex('Calf raises', 'Full range, pause at the top.', 0, { group: 'legs', heat: 1 }),
+    ex('Rotational lunges', 'Lunge and twist toward the front leg.', 0, { group: 'legs', heat: 2 }),
+    ex('Superman holds', 'Lift chest and legs. Squeeze your back.', 0, { group: 'full', heat: 1 }),
+    ex('Bulgarian split squats', 'Rear foot up. Switch legs halfway.', 1, { group: 'legs', heat: 3, sided: true }),
+    ex('Single-leg Romanian deadlift', 'Hinge at the hip. Switch legs halfway.', 1, { group: 'legs', heat: 2, sided: true }),
+    ex('Pike push-ups', 'Hips high. Head toward the floor.', 1, { group: 'upper', heat: 3, loads: ['arm'] }),
+    ex('Decline push-ups', 'Feet up. Slow and controlled.', 1, { group: 'upper', heat: 3, loads: ['arm'] }),
+    ex('Neck isometrics', 'Press hand into head, resist. Rotate sides.', 1, { loads: ['arm'] }),
+    ex('Archer push-ups', 'Shift your weight side to side.', 2, { group: 'upper', heat: 3, loads: ['arm'] }),
+    ex('Pistol squat progression', 'Sit back to a box or go full depth. Switch legs halfway.', 2, { group: 'legs', heat: 3, sided: true }),
+    ex('Goblet squats', 'Weight at the chest. Elbows inside the knees.', 0, { group: 'legs', heat: 2, gear: ['weights'] }),
+    ex('Dumbbell bent-over rows', 'Flat back. Pull to the hip.', 0, { group: 'upper', heat: 2, loads: ['arm'], gear: ['weights'] }),
+    ex('Dumbbell shoulder press', 'Brace your core. Press overhead.', 0, { group: 'upper', heat: 2, loads: ['arm'], gear: ['weights'] }),
+    ex('Dumbbell Romanian deadlift', 'Soft knees. Hinge and squeeze.', 0, { group: 'legs', heat: 2, gear: ['weights'] }),
+    ex('Renegade rows', 'Wide feet. Row without twisting.', 1, { group: 'upper', heat: 2, loads: ['arm'], gear: ['weights'] }),
+    ex('Kettlebell or dumbbell swings', 'Snap the hips. Arms are just ropes.', 1, { group: 'full', heat: 3, loads: ['arm'], gear: ['weights'] }),
   ],
   calisthenics: [
-    ex('Push-ups', 'Body in one straight line.'),
-    ex('Bodyweight squats', 'Chest up. Sit back.'),
-    ex('Walking lunges', 'Long steps. Stay tall.'),
-    ex('Plank', 'Squeeze glutes. Breathe.'),
-    ex('Bicycle crunches', 'Elbow to opposite knee. Slow and controlled.'),
-    ex('Leg raises', 'Lower back flat on the floor.'),
-    ex('Chair dips', 'Elbows back. Shoulders down.'),
-    ex('Side plank', 'Hips high. Switch sides halfway.'),
-    ex('Russian twists', 'Rotate from the ribs. Like slipping punches.'),
-    ex('Wide push-ups', 'Hands wide. Chest to floor.'),
-    ex('Diamond push-ups', 'Hands together. Elbows tight.', 1),
-    ex('Hollow body hold', 'Lower back down. Arms by ears.', 1),
-    ex('V-ups', 'Reach for your toes. Control the way down.', 1),
-    ex('Jump lunges', 'Switch in the air. Land soft.', 1),
-    ex('Clap push-ups', 'Explode off the floor.', 2),
-    ex('Dragon flag negatives', 'Lower as slow as you can.', 2),
+    ex('Push-ups', 'Body in one straight line.', 0, { group: 'upper', heat: 2, loads: ['arm'] }),
+    ex('Bodyweight squats', 'Chest up. Sit back.', 0, { group: 'legs', heat: 1 }),
+    ex('Walking lunges', 'Long steps. Stay tall.', 0, { group: 'legs', heat: 2 }),
+    ex('Plank', 'Squeeze glutes. Breathe.', 0, { group: 'core', heat: 1, loads: ['arm'] }),
+    ex('Bicycle crunches', 'Elbow to opposite knee. Slow and controlled.', 0, { group: 'core', heat: 2 }),
+    ex('Leg raises', 'Lower back flat on the floor.', 0, { group: 'core', heat: 2 }),
+    ex('Chair dips', 'Elbows back. Shoulders down.', 0, { group: 'upper', heat: 2, loads: ['arm'] }),
+    ex('Side plank', 'Hips high. Switch sides halfway.', 0, { group: 'core', heat: 2, loads: ['arm'], sided: true }),
+    ex('Russian twists', 'Rotate from the ribs. Like slipping punches.', 0, { group: 'core', heat: 2 }),
+    ex('Wide push-ups', 'Hands wide. Chest to floor.', 0, { group: 'upper', heat: 2, loads: ['arm'] }),
+    ex('Diamond push-ups', 'Hands together. Elbows tight.', 1, { group: 'upper', heat: 3, loads: ['arm'] }),
+    ex('Hollow body hold', 'Lower back down. Arms by ears.', 1, { group: 'core', heat: 2 }),
+    ex('V-ups', 'Reach for your toes. Control the way down.', 1, { group: 'core', heat: 3 }),
+    ex('Jump lunges', 'Switch in the air. Land soft.', 1, { group: 'legs', heat: 3 }),
+    ex('Clap push-ups', 'Explode off the floor.', 2, { group: 'upper', heat: 3, loads: ['arm'] }),
+    ex('Dragon flag negatives', 'Lower as slow as you can.', 2, { group: 'core', heat: 3, loads: ['arm'] }),
+    ex('Crunches', 'Ribs to hips. Breathe out on the way up.', 0, { group: 'core', heat: 1 }),
+    ex('Dead bugs', 'Lower back flat. Opposite arm and leg reach out.', 0, { group: 'core', heat: 1 }),
+    ex('Flutter kicks', 'Small fast kicks. Lower back stays down.', 0, { group: 'core', heat: 2 }),
+    ex('Good mornings', 'Hands by your ears. Hinge at the hips, stand tall.', 0, { group: 'legs', heat: 1 }),
+    ex('Knee push-ups', 'Knees down, body straight, full range.', 0, { group: 'upper', heat: 1, loads: ['arm'] }),
+    ex('Inchworms', 'Walk the hands out, walk them back, stand up.', 0, { group: 'full', heat: 1, loads: ['arm'] }),
+    ex('Reverse crunches', 'Curl the hips off the floor. No swinging.', 0, { group: 'core', heat: 2 }),
+    ex('Tuck-ups', 'Knees and chest meet in the middle. Keep the rhythm.', 1, { group: 'core', heat: 3 }),
   ],
   conditioning: [
-    ex('Jumping jacks', 'Light on your feet.'),
-    ex('High knees', 'Drive the knees. Pump the arms.'),
-    ex('Mountain climbers', 'Shoulders over hands. Fast feet.'),
-    ex('Jump rope', 'Real rope or imaginary. Stay on the toes.'),
-    ex('Fast feet', 'Quick small steps in your stance.'),
-    ex('Straight punch-outs', 'Nonstop ones and twos. Hands back to the chin.'),
-    ex('Squat to punch', 'Squat down, stand up with a one two.'),
-    ex('Skater jumps', 'Bound side to side. Stick each landing.'),
-    ex('Burpees', 'Chest to floor. Explode up.', 1),
-    ex('Sprawls', 'Hips down fast, back to stance.', 1),
-    ex('Squat jumps', 'Load the hips and jump.', 1),
-    ex('Bear crawl', 'Knees low. Opposite hand and foot.', 1),
-    ex('Sprawl to 1 2 3', 'Sprawl, pop up, one two three.', 1),
-    ex('Burpee to 4 punches', 'Burpee, then one two three two.', 2),
-    ex('Tuck jumps', 'Knees to chest. Land soft.', 2),
-    ex('Uppercut sprints', 'Nonstop fives and sixes, as fast as you can.', 1),
+    ex('Jumping jacks', 'Light on your feet.', 0, { group: 'cardio', heat: 1 }),
+    ex('High knees', 'Drive the knees. Pump the arms.', 0, { group: 'cardio', heat: 2 }),
+    ex('Mountain climbers', 'Shoulders over hands. Fast feet.', 0, { group: 'cardio', heat: 2, loads: ['arm'] }),
+    ex('Jump rope', 'Real rope or imaginary. Stay on the toes.', 0, { group: 'cardio', heat: 1 }),
+    ex('Fast feet', 'Quick small steps in your stance.', 0, { group: 'cardio', heat: 2 }),
+    ex('Straight punch-outs', 'Nonstop ones and twos. Hands back to the chin.', 0, { group: 'full', heat: 2, loads: ['arm'] }),
+    ex('Squat to punch', 'Squat down, stand up with a one two.', 0, { group: 'full', heat: 2, loads: ['arm'] }),
+    ex('Skater jumps', 'Bound side to side. Stick each landing.', 0, { group: 'cardio', heat: 2 }),
+    ex('Burpees', 'Chest to floor. Explode up.', 1, { group: 'full', heat: 3, loads: ['arm'] }),
+    ex('Sprawls', 'Hips down fast, back to stance.', 1, { group: 'full', heat: 3, loads: ['arm'] }),
+    ex('Squat jumps', 'Load the hips and jump.', 1, { group: 'legs', heat: 3 }),
+    ex('Bear crawl', 'Knees low. Opposite hand and foot.', 1, { group: 'full', heat: 3, loads: ['arm'] }),
+    ex('Sprawl to 1 2 3', 'Sprawl, pop up, one two three.', 1, { group: 'full', heat: 3, loads: ['arm'] }),
+    ex('Burpee to 4 punches', 'Burpee, then one two three two.', 2, { group: 'full', heat: 3, loads: ['arm'] }),
+    ex('Tuck jumps', 'Knees to chest. Land soft.', 2, { group: 'cardio', heat: 3 }),
+    ex('Uppercut sprints', 'Nonstop fives and sixes, as fast as you can.', 1, { group: 'full', heat: 3, loads: ['arm'] }),
+    ex('Butt kicks', 'Heels up fast. Stay light.', 0, { group: 'cardio', heat: 1 }),
+    ex('Step-out jacks', 'Step side to side, arms up. No jumping needed.', 0, { group: 'cardio', heat: 1 }),
+    ex('Lateral shuffles', 'Three quick steps each way. Stay low.', 0, { group: 'cardio', heat: 2 }),
+    ex('Star jumps', 'Explode out wide, land soft.', 1, { group: 'cardio', heat: 3 }),
+    ex('Sprint in place', 'Fast as you can. Arms pumping.', 0, { group: 'cardio', heat: 3 }),
+    ex('Squat jacks', 'Jump the feet out into a squat, jump them in.', 0, { group: 'legs', heat: 2 }),
+    ex('Squat pulses', 'Stay low. Small quick pulses.', 0, { group: 'legs', heat: 3 }),
+    ex('Standing knee to elbow', 'Elbow to opposite knee. Alternate and keep moving.', 0, { group: 'full', heat: 1 }),
+    ex('Squat and roll', 'Squat, then roll under a hook as you stand.', 0, { group: 'full', heat: 2 }),
+    ex('Lunge to knee drive', 'Step back into a lunge, drive the knee up. Switch legs halfway.', 0, { group: 'full', heat: 2, sided: true }),
+    ex('Slip to high knees', 'Slip left, slip right, then four fast high knees. Repeat.', 0, { group: 'full', heat: 3 }),
   ],
   mobility: [
-    ex('Arm circles', 'Big circles, both directions.'),
-    ex('Neck rolls', 'Slow and gentle.'),
-    ex('Hip circles', 'Big circles, both ways.'),
-    ex('Leg swings', 'Front to back, then side to side.'),
-    ex('Cat cow', 'Move with your breath.'),
-    ex('Thoracic rotations', 'On all fours, open the chest to the ceiling.'),
-    ex('World’s greatest stretch', 'Lunge, elbow to the floor, rotate open.'),
-    ex('Deep squat hold', 'Heels down. Push knees out.'),
-    ex('Ankle rocks', 'Knee over toes, rock forward and back.'),
-    ex('90 90 hip switches', 'Sit tall and rotate the knees side to side.'),
-    ex('Shoulder pass-throughs', 'Use a towel. Slow and wide.'),
-    ex('Wrist and forearm circles', 'Loosen up those hands.'),
+    ex('Arm circles', 'Big circles, both directions.', 0, { pos: 1 }),
+    ex('Neck rolls', 'Slow and gentle.', 0, { pos: 1 }),
+    ex('Hip circles', 'Big circles, both ways.', 0, { pos: 1 }),
+    ex('Leg swings', 'Front to back, then side to side.', 0, { pos: 1 }),
+    ex('Cat cow', 'Move with your breath.', 0, { pos: 2 }),
+    ex('Thoracic rotations', 'On all fours, open the chest to the ceiling.', 0, { pos: 2, sided: true, loads: ['arm'] }),
+    ex('World’s greatest stretch', 'Lunge, elbow to the floor, rotate open.', 0, { pos: 2, sided: true, loads: ['arm'] }),
+    ex('Deep squat hold', 'Heels down. Push knees out.', 0, { pos: 1 }),
+    ex('Ankle rocks', 'Knee over toes, rock forward and back.', 0, { pos: 1 }),
+    ex('90 90 hip switches', 'Sit tall and rotate the knees side to side.', 0, { pos: 2 }),
+    ex('Shoulder pass-throughs', 'Use a towel. Slow and wide.', 0, { pos: 1, loads: ['arm'] }),
+    ex('Wrist and forearm circles', 'Loosen up those hands.', 0, { pos: 1 }),
+    ex('Torso twists', 'Feet planted. Rotate side to side, arms loose.', 0, { pos: 1 }),
+    ex('Shoulder rolls', 'Roll them back, then forward. Let them drop.', 0, { pos: 1 }),
+    ex('Knee hugs', 'Pull one knee to your chest, then the other.', 0, { pos: 1 }),
+    ex('Side bends', 'Reach over the top. Alternate sides slowly.', 0, { pos: 1 }),
+    ex('Hip flexor stretch', 'Back knee down, squeeze the glute, shift forward.', 0, { pos: 2, sided: true }),
   ],
   recovery: [
     ex('Easy shadow boxing', 'Loose and relaxed. Ten percent power.'),
@@ -199,14 +244,49 @@ export const EXERCISES = {
     ex('Bounce and jab', 'Stay light. Snap the jab.'),
   ],
   cooldown: [
-    ex('Walk it out', 'Slow your breathing down.'),
-    ex('Hamstring stretch', 'Hinge forward, soft knees.'),
-    ex('Quad stretch', 'Switch legs halfway.'),
-    ex('Chest opener stretch', 'Open the chest. Breathe deep.'),
-    ex('Shoulder stretch', 'Arm across the body. Switch halfway.'),
-    ex('Child’s pose', 'Sink the hips back. Breathe.'),
-    ex('Box breathing', 'In for four, hold four, out four, hold four.'),
-    ex('Neck stretch', 'Ear to shoulder, gently.'),
+    ex('Walk it out', 'Slow your breathing down.', 0, { pos: 0 }),
+    ex('Hamstring stretch', 'Hinge forward, soft knees.', 0, { pos: 1 }),
+    ex('Quad stretch', 'Switch legs halfway.', 0, { pos: 1, sided: true }),
+    ex('Chest opener stretch', 'Open the chest. Breathe deep.', 0, { pos: 1 }),
+    ex('Shoulder stretch', 'Arm across the body. Switch halfway.', 0, { pos: 1, sided: true }),
+    ex('Child’s pose', 'Sink the hips back. Breathe.', 0, { pos: 2 }),
+    ex('Box breathing', 'In for four, hold four, out four, hold four.', 0, { pos: 3 }),
+    ex('Neck stretch', 'Ear to shoulder, gently.', 0, { pos: 1, sided: true }),
+    ex('Slow march', 'Bring the breathing down. In through the nose.', 0, { pos: 0 }),
+    ex('Easy bounce and shake', 'Loose feet, shake out the arms and legs.', 0, { pos: 0 }),
+    ex('Calf stretch', 'Hands on a wall, back heel down.', 0, { pos: 1, sided: true }),
+    ex('Hip flexor stretch', 'Back knee down, squeeze the glute, shift forward.', 0, { pos: 2, sided: true }),
+    ex('Figure four stretch', 'On your back, ankle over the knee, pull it in.', 0, { pos: 2, sided: true }),
+    ex('Lying twist', 'On your back, knees to one side, look the other way.', 0, { pos: 2, sided: true }),
+    ex('Butterfly stretch', 'Soles of the feet together. Sit tall.', 0, { pos: 2 }),
+  ],
+  // ---- used by structured presets ----
+  footdrill: [
+    ex('Footwork', 'Bounce on your toes, hands up.', 0, { calls: [[20, 'Step in, step out.'], [40, 'Now pivots. Both ways.']] }),
+    ex('Footwork: in and out', 'Step in, step out. Stay on your toes.', 0, { calls: [[20, 'Pivot left, pivot right.'], [40, 'Now bounce. Easy rhythm.']] }),
+    ex('Footwork: angles', 'Bounce, then pivot off to the side.', 0, { calls: [[20, 'Step in, step out.'], [40, 'Bounce and circle.']] }),
+  ],
+  lightshadow: [
+    ex('Light shadowboxing', 'Just the jab. Loose and easy.', 0, { loads: ['arm'], calls: [[20, 'Add the cross. One, two.'], [40, 'Add a slip after the two.']] }),
+    ex('Light shadowboxing: straight shots', 'Easy one twos. Hands back to the chin.', 0, { loads: ['arm'], calls: [[20, 'Step in with the jab.'], [40, 'Finish with an easy hook.']] }),
+    ex('Light shadowboxing, {good} hand only', 'Keep the {sore} hand resting by your chin.', 0, { oneArm: true, calls: [[20, 'Add slips, side to side.'], [40, 'Add a roll, then one easy {good} hand.']] }),
+  ],
+  bagwork: [
+    ex('Bag: nonstop straight punches', 'Light and fast. Do not stop.', 0, { gear: ['bag'], group: 'bag', heat: 2, loads: ['arm'] }),
+    ex('Bag: hooks, left and right', 'Turn the hips. Medium power.', 0, { gear: ['bag'], group: 'bag', heat: 2, loads: ['arm'] }),
+    ex('Bag: one two, step out', 'One two, step out, step back in.', 0, { gear: ['bag'], group: 'bag', heat: 1, loads: ['arm'] }),
+    ex('Bag: body shots', 'Bend the knees, dig to the body.', 0, { gear: ['bag'], group: 'bag', heat: 3, loads: ['arm'] }),
+    ex('Bag: punch-out sprints', 'Ten seconds fast, ten seconds easy.', 0, { gear: ['bag'], group: 'bag', heat: 3, loads: ['arm'] }),
+    ex('Bag: push it and slip', 'Swing the bag with one light push, then slip as it comes back.', 0, { gear: ['bag'], group: 'bag', heat: 2 }),
+    ex('Bag: circle it', 'Circle the bag in your stance. Change direction every few steps.', 0, { gear: ['bag'], group: 'bag', heat: 1 }),
+    ex('Bag: {good} hands only', 'Single {good} hands. {sore} hand rests by your chin.', 0, { gear: ['bag'], group: 'bag', heat: 2, oneArm: true }),
+  ],
+  noodlework: [
+    ex('Noodle: line hops', 'Noodle on the floor. Hop side to side over it.', 0, { gear: ['noodle'], group: 'noodle', heat: 2 }),
+    ex('Noodle: in and out steps', 'Noodle on the floor. Step over it and back in your stance.', 0, { gear: ['noodle'], group: 'noodle', heat: 1 }),
+    ex('Noodle: roll under', 'Rest it across two chairs at shoulder height. Roll under it, side to side.', 0, { gear: ['noodle'], group: 'noodle', heat: 2 }),
+    ex('Noodle: slip the line', 'Stand it up in front of you. Slip your head to each side of it.', 0, { gear: ['noodle'], group: 'noodle', heat: 1 }),
+    ex('Noodle: fast feet over the line', 'Noodle on the floor. Quick feet over and back, nonstop.', 0, { gear: ['noodle'], group: 'noodle', heat: 3 }),
   ],
 };
 
@@ -254,4 +334,59 @@ export const DEFAULT_CONFIG = {
   totalMin: 30, intensity: 'moderate', level: 'intermediate', roundSec: 180, restSec: 60,
   categories: ['shadow', 'bag'], warmup: true,
   comboMode: 'mix', myCombos: '',
+};
+
+// ---------- Same-combo rounds ----------
+// Combos for structured presets, written the way you would say them (same format as "My combos").
+// One-hand combos are what gets used when an arm is being rested.
+export const COMBO_LIBRARY = [
+  '1-2', '1-1-2', '1-2-1', '1-2-3', '2-3-2', '1-3-2', '1-1-3', '3-2-3', '1-6-3', '1-2b', '1-2b-3', '1-2-3b',
+  '1-2-3-2', '1-1-2-3', '1-6-3-2', '1-2-5-2', '5-2-3', '3b-3-2', '1-2-3b-3', '1-2-3-4', '1-5-3-2', '1-2-3-5',
+  '1-2 slip 2', '1-2 roll 3', '1-2 duck 2', '1 slip 2-3', 'slip 2-3-2', 'roll 3-2', '1-2-3 roll 2', '1-2 pull 2',
+  '1-2 slip 2-3', '1-2-3 roll 3-2', '1-2 slipslip 2', '1-1-2-3-2', '1-2-3-2-1',
+  // rear hand only
+  '2', '2 slip 2', 'slip 2', '6-2', '2b-2', 'roll 4', 'duck 2b-2', 'slip 6-2', '2 roll 2', 'roll 6-2', 'pull 2',
+  'slipslip 2', '2 roll 4', 'duck 6', '4-2', 'slip 2 roll 2', 'slip 2b-2 roll', 'roll 6-4',
+  // lead hand only
+  '1', '1-1', '1 slip 1', 'slip 1-3', '1-1-1', '5-3', '3b-3', 'roll 3', '1 roll 3', 'slip 5-3', 'pull 1-1',
+  '1-3', 'slipslip 1', 'duck 1-3', '1-1 roll 3', '1 slip 3b-3', 'roll 3b-3', 'slip 1 roll 3',
+];
+
+// ---------- Structured presets ----------
+// A preset is only data: an ordered list of blocks that js/structure.js fills in. Block types:
+//   moves   a run of exercises from one category, about `each` seconds apiece
+//   slots   one exercise per slot, `each` seconds apiece (see SLOTS)
+//   rounds  boxing rounds alternating with active rests; it takes all the time the other blocks leave
+export const SLOTS = {
+  cardio: { cats: ['conditioning'], groups: ['cardio'] },
+  calisthenics: { cats: ['calisthenics'] },
+  strength: { cats: ['strength', 'conditioning'], groups: ['legs', 'full', 'upper', 'core'] },
+  footwork: { cats: ['footdrill'] },
+  shadow: { cats: ['lightshadow'] },
+  core: { cats: ['calisthenics', 'strength'], groups: ['core'] },
+  legs: { cats: ['strength', 'calisthenics', 'conditioning'], groups: ['legs'] },
+  mix: { cats: ['strength', 'calisthenics', 'conditioning'], groups: ['full', 'upper'] },
+  gear: { cats: ['bagwork', 'noodlework'] },
+};
+
+export const STRUCTURED_PRESETS = {
+  jordi: {
+    id: 'jordi', name: 'Jordi', blurb: 'Shadowboxing rounds with active rests. Keep sweating, keep it fresh.',
+    config: {
+      totalMin: 60, level: 'intermediate', stance: 'orthodox', gear: [], easy: [],
+      roundSec: 180, restSec: 60, water: true, waterEvery: 4, waterSec: 60,
+    },
+    minutes: [60, 75, 90],
+    toggles: ['arm-left'],
+    blocks: [
+      { type: 'moves', id: 'mobility', title: 'Mobility', category: 'mobility', sec: 300, each: 40 },
+      { type: 'slots', id: 'warmup', title: 'Warm-up', category: 'warmup', each: 60, maxHeat: 1, slots: ['cardio', 'calisthenics', 'strength', 'footwork', 'shadow'] },
+      { type: 'rounds', id: 'main', title: 'Shadowboxing', category: 'shadow',
+        // intensity by how far into the main workout you are
+        ramp: [[0.2, 'light'], [0.65, 'moderate'], [1, 'high']],
+        rests: ['cardio', 'core', 'legs', 'mix'],
+        restsWithGear: ['cardio', 'gear', 'core', 'legs', 'gear', 'mix'] },
+      { type: 'moves', id: 'cooldown', title: 'Cooldown', category: 'cooldown', sec: 300, each: 40 },
+    ],
+  },
 };

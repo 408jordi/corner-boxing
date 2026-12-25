@@ -24,6 +24,19 @@ Keep the link private if you don't want others using it (your workout data never
 - Screen stays awake during workouts on iOS 16.4+ when launched from the Home Screen. If not, set Settings → Display & Brightness → Auto-Lock → Never while training.
 - The Home Screen app keeps its own history, separate from Safari. Use Settings → Export to back up.
 
+## Jordi preset (Home tab)
+**Start workout** builds a new 60-minute workout and starts it. Same structure every time, new combos and exercises each time.
+1. Mobility, 5 min
+2. Warm-up, 5 × 1 min: cardio, calisthenics, strength, footwork, light shadowboxing
+3. 11 shadowboxing rounds (3:00, one combo per round) with a 1:00 active rest after each, and a 1:00 water break every 4 rounds. Light at first, then moderate, then high.
+4. Cooldown, 5 min
+
+Switches on the card: 60/75/90 minutes, go easy on my left arm, heavy bag, pool noodle. **More options** has level, stance, round and rest length, and water breaks. The blocks always add up to the time picked.
+During a workout: pause, skip, swap (a new combo or a similar exercise). The left arm switch is also in the speaker menu, and changes the rest of the workout.
+
+### Adding things later
+All in `js/data.js`, no other code needed: exercises go in `EXERCISES` with tags, equipment in `GEAR`, areas to go easy on in `EASY_AREAS`, combos in `COMBO_LIBRARY`, and new presets (an ordered list of blocks) in `STRUCTURED_PRESETS`. `js/structure.js` fills them in.
+
 ## Weekly plan (Home tab)
 Mon to Fri, 35–40 min each, built for weekday evenings after work. Tap a day to load it, then Start. Combos and exercises are generated fresh each time; your Experience level from the Train tab is kept.
 - Mon: Footwork + Conditioning (moderate)
@@ -51,4 +64,4 @@ Fixed routines with timed holds, spoken cues, "switch sides" calls and a heads-u
 - Updates: the app now checks for a new version every time it opens and reloads itself (never during a workout).
 
 ## Files
-index.html · css/app.css · js/ (app, plan, generator, engine, audio, storage, data, technique, videos) · sw.js (offline) · manifest.webmanifest · icons/
+index.html · css/app.css · js/ (app, plan, structure, generator, engine, audio, storage, data, technique, videos) · sw.js (offline) · manifest.webmanifest · icons/
