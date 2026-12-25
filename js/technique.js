@@ -40,6 +40,8 @@ const MOVE_TIPS = {
 
 const punchToken = (n, body) => `p${n}${body ? 'b' : ''}`;
 
+const EXTRA_CATS = { footdrill: 'Footwork', lightshadow: 'Shadow', bagwork: 'Heavy bag', noodlework: 'Pool noodle' };
+
 export function techniqueLibrary() {
   const punches = [];
   for (let n = 1; n <= 6; n++) punches.push({ id: `p${n}`, label: String(n), name: PUNCHES[n].name, sub: `Punch ${n}`, tokens: [punchToken(n)], tips: PUNCH_TIPS[n], say: `${PUNCHES[n].word}. ${PUNCHES[n].name}.` });
@@ -65,9 +67,9 @@ export function techniqueLibrary() {
   const exercises = [];
   for (const [cat, list] of Object.entries(EXERCISES)) {
     for (const e of list) {
-      if (seen.has(e.name)) continue; seen.add(e.name);
-      const catName = cat === 'warmup' ? 'Warm-up' : cat === 'cooldown' ? 'Cool-down' : CATEGORY_BY_ID[cat]?.short || cat;
-      exercises.push({ id: `e-${e.name}`, label: catName.slice(0, 3).toUpperCase(), small: true, name: e.name, sub: catName + (e.eq ? ' · weights' : ''), exercise: e.name, tips: [e.cue], say: `${e.name}. ${e.cue}` });
+      if (seen.has(e.name) || e.oneArm) continue; seen.add(e.name);
+      const catName = cat === 'warmup' ? 'Warm-up' : cat === 'cooldown' ? 'Cool-down' : CATEGORY_BY_ID[cat]?.short || EXTRA_CATS[cat] || cat;
+      exercises.push({ id: `e-${e.name}`, label: catName.slice(0, 3).toUpperCase(), small: true, name: e.name, sub: catName + (e.gear?.includes('weights') ? ' · weights' : ''), exercise: e.name, tips: [e.cue], say: `${e.name}. ${e.cue}` });
     }
   }
   return [

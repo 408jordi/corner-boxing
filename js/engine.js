@@ -6,8 +6,10 @@ export function buildSegments(workout, prepSec = 10) {
   if (prepSec > 0) segs.push({ kind: 'prep', dur: prepSec, roundIdx: 0 });
   workout.rounds.forEach((r, i) => {
     segs.push({ kind: 'work', dur: r.dur, roundIdx: i });
-    if (i < workout.rounds.length - 1 && workout.config.restSec > 0) {
-      segs.push({ kind: 'rest', dur: workout.config.restSec, roundIdx: i + 1 });
+    // A round can set its own rest (0 = go straight on); otherwise the workout's rest applies.
+    const rest = r.restAfter ?? workout.config.restSec;
+    if (i < workout.rounds.length - 1 && rest > 0) {
+      segs.push({ kind: 'rest', dur: rest, roundIdx: i + 1, water: !!r.water });
     }
   });
   return segs;
@@ -16,11 +18,10 @@ export function buildSegments(workout, prepSec = 10) {
 export function restCues(workout, seg) {
   const next = workout.rounds[seg.roundIdx];
   const cues = [];
-  const rate = 1;
-  const nextLine = next.kind === 'combat' ? `${next.title}, ${next.focus}` : next.exercises?.length ? `${next.title}. First up, ${next.exercises[0].name}` : next.title;
-  cues.push({ t: 1.2, kind: 'rest', text: 'Rest', sub: '', say: `Rest. Next round, ${nextLine}.` });
+  const nextLine = next.nextSay ? next.nextSay : next.kind === 'combat' ? `${next.title}, ${next.focus}` : next.exercises?.length ? `${next.title}. First up, ${next.exercises[0].name}` : next.title;
+  if (seg.water) cues.push({ t: 1.2, kind: 'rest', text: 'Water break', sub: '', say: `Water break. Next, ${nextLine}` });
+  else cues.push({ t: 1.2, kind: 'rest', text: 'Rest', sub: '', say: `Rest. Next round, ${nextLine}.` });
   if (seg.dur >= 25) cues.push({ t: seg.dur - 10, kind: 'time', text: '10 seconds', sub: '', say: 'Ten seconds. Get ready.' });
-  void rate;
   return cues;
 }
 
@@ -47,7 +48,7 @@ export class Engine {
 
   get seg() { return this.segs[this.segIdx]; }
   get round() { return this.workout.rounds[this.seg?.roundIdx ?? 0]; }
-  get totalRounds() { return this.workout.rounds.length; }
+  get totalRounds() { return this.workout.roundCount ?? this.workout.rounds.length; }
 
   cuesFor(seg) {
     if (!seg) return [];
@@ -92,7 +93,7 @@ export class Engine {
     const el = this.elapsed();
     if (seg.kind === 'work') {
       this.activeSec += Math.min(el, seg.dur);
-      if (el >= seg.dur * 0.5) this.roundsCompleted++;
+      if (el >= seg.dur * 0.5) this._countRound(seg);
     }
     const wasPaused = this.paused;
     this._advance(this.now(), true);
@@ -105,10 +106,30 @@ export class Engine {
     if (seg.kind === 'work') {
       const el = this.elapsed();
       this.activeSec += Math.min(el, seg.dur);
-      if (el >= seg.dur * 0.75) this.roundsCompleted++;
+      if (el >= seg.dur * 0.75) this._countRound(seg);
     }
     this.finished = true;
     this.on.complete?.({ completed: false });
+  }
+
+  // Structured workouts only count the boxing rounds (warm-up, active rests and stretches have counted: false).
+  _countRound(seg) {
+    if (this.workout.rounds[seg.roundIdx].counted !== false) this.roundsCompleted++;
+  }
+
+  // A round was changed while the workout runs (swap). Pick up its new cues from this moment.
+  refreshRound(idx) {
+    this.segs.forEach((x) => { if (x.kind === 'rest') x._cues = null; });
+    const el = this.elapsed();
+    const cues = this.cuesFor(this.seg);
+    if (this.seg.kind === 'work' && this.seg.roundIdx === idx) {
+      this._cueIdx = cues.findIndex((c) => c.t > el + 4);
+      if (this._cueIdx < 0) this._cueIdx = cues.length;
+      this.currentCue = cues.find((c) => c.kind === 'combo') || null;
+    } else {
+      this._cueIdx = cues.findIndex((c) => c.t > el);
+      if (this._cueIdx < 0) this._cueIdx = cues.length;
+    }
   }
 
   _enterSeg(idx, at) {
@@ -125,9 +146,9 @@ export class Engine {
   _advance(at, skipped = false) {
     const seg = this.seg;
     if (seg.kind === 'work' && !skipped) {
-      this.roundsCompleted++;
+      this._countRound(seg);
       this.activeSec += seg.dur;
-    }
+    } else if (seg.water && !skipped) this.activeSec += seg.dur;
     this.on.segmentEnd?.(seg, this, skipped);
     if (this.segIdx + 1 >= this.segs.length) {
       this.finished = true;
@@ -169,7 +190,7 @@ export class Engine {
         this._warned = true;
         if (rem > 8) this.on.warning?.(seg, this);
       }
-      if (seg.kind !== 'work') {
+      if (seg.kind !== 'work' || this.workout.rounds[seg.roundIdx].countdown) {
         for (const s of [3, 2, 1]) {
           if (rem <= s && !this._beeps.has(s) && rem > s - 1) {
             this._beeps.add(s);

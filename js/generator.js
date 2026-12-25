@@ -183,7 +183,7 @@ function weightedPick(rng, weights) {
   return entries[entries.length - 1][0];
 }
 
-function buildCombatRound(ctx, round) {
+export function buildCombatRound(ctx, round) {
   const { rng, cfg, motivBag, settings } = ctx;
   const { level, intensity } = cfg;
   const L = LEVEL[level];
@@ -208,7 +208,7 @@ function buildCombatRound(ctx, round) {
 
   // Intro
   const introSay = drill
-    ? `Round ${round.number}. ${round.title}. Same combo all round. ${drill.d.say}.`
+    ? `Round ${round.number}. ${round.title}. Same combo all round. ${drill.d.say}.${round.tip ? ` ${round.tip}` : ''}`
     : `Round ${round.number}. ${round.title}. ${round.focus}.`;
   push({ t: 0.6, kind: 'intro', text: round.title, sub: round.focus, say: introSay });
   let t = 0.6 + speechTime(introSay, rate) + 0.9;
@@ -323,18 +323,47 @@ function buildCombatRound(ctx, round) {
   return cues;
 }
 
+// Spoken cues for a round made of timed exercises. outro = what the coach says is coming next, near the end.
+export function exerciseCues(ctx, exercises, { dur, gentle = false, intro = '', outro = null }) {
+  const { cfg, settings, motivBag, lightBag } = ctx;
+  const cues = [];
+  exercises.forEach((e, i) => {
+    const say = `${i === 0 ? intro : ''}${e.name}. ${e.cue}`;
+    cues.push({ t: i === 0 ? 0.6 : e.start, kind: 'exercise', text: e.name, sub: e.cue, say, exIndex: i });
+    const mid = +(e.start + e.dur / 2).toFixed(2);
+    if (e.calls) {
+      e.calls.filter(([t]) => t < e.dur - 8).forEach(([t, text]) => cues.push({ t: e.start + t, kind: 'time', text, sub: '', say: text }));
+    } else if (e.sided) {
+      cues.push({ t: mid, kind: 'time', text: 'Switch sides', sub: '', say: 'Switch sides.' });
+    } else if (e.dur >= 40) {
+      const m = gentle ? lightBag() : motivBag();
+      if (settings.motivation !== 'off') cues.push({ t: mid, kind: 'motivation', text: m, sub: '', say: `Halfway. ${m}` });
+    }
+    if (i < exercises.length - 1 && e.dur >= 20) {
+      const nx = exercises[i + 1];
+      cues.push({ t: +(e.start + e.dur - 6).toFixed(2), kind: 'next', text: `Next: ${nx.name}`, sub: '', say: `Next up, ${nx.name}.` });
+    }
+  });
+  if (outro) cues.push({ t: dur - Math.min(10, dur / 3), kind: 'next', outro: true, ...outro });
+  else if (dur >= 30 && !gentle) {
+    const say = cfg.intensity === 'high' || cfg.intensity === 'extreme' ? 'Last ten seconds. Finish strong!' : 'Ten seconds.';
+    // avoid collisions with a "next" cue at the same moment
+    if (!cues.some((c) => Math.abs(c.t - (dur - 10)) < 3)) cues.push({ t: dur - 10, kind: 'time', text: '10 seconds', sub: '', say });
+  }
+  return cues.sort((a, b) => a.t - b.t);
+}
+
 function buildExerciseRound(ctx, round) {
-  const { rng, cfg, settings, usedExercises, motivBag, lightBag } = ctx;
+  const { rng, cfg, settings, usedExercises } = ctx;
   const I = INTENSITY[cfg.intensity];
   const L = LEVEL[cfg.level];
-  const rate = settings.voiceRate || 1;
   const dur = round.dur;
   const gentle = ['mobility', 'recovery', 'warmup', 'cooldown'].includes(round.category);
   const target = gentle ? Math.max(I.exInterval, 45) : I.exInterval;
   const n = Math.max(1, Math.min(8, Math.round(dur / target)));
   const each = dur / n;
 
-  let pool = EXERCISES[round.category].filter((e) => e.lvl <= L.idx && (!e.eq || settings.equipment));
+  let pool = EXERCISES[round.category].filter((e) => e.lvl <= L.idx && (!e.gear || settings.equipment));
   if (!pool.length) pool = EXERCISES[round.category];
   const fresh = pool.filter((e) => !usedExercises.has(round.category + e.name));
   const chosen = shuffle(rng, fresh.length >= n ? fresh : pool).slice(0, n);
@@ -342,29 +371,8 @@ function buildExerciseRound(ctx, round) {
   chosen.forEach((e) => usedExercises.add(round.category + e.name));
 
   const pace = gentle ? 'Easy pace' : I.pace;
-  const exercises = chosen.map((e, i) => ({ name: e.name, cue: e.cue, start: +(i * each).toFixed(2), dur: +each.toFixed(2), pace }));
-  const cues = [];
-  exercises.forEach((e, i) => {
-    const intro = i === 0 ? `Round ${round.number}. ${round.title}. ` : '';
-    const say = `${intro}${e.name}. ${e.cue}`;
-    cues.push({ t: i === 0 ? 0.6 : e.start, kind: 'exercise', text: e.name, sub: e.cue, say, exIndex: i });
-    if (each >= 40) {
-      const mid = e.start + each / 2;
-      const m = gentle ? lightBag() : motivBag();
-      if (settings.motivation !== 'off') cues.push({ t: +mid.toFixed(2), kind: 'motivation', text: m, sub: '', say: `Halfway. ${m}` });
-    }
-    if (i < exercises.length - 1 && each >= 20) {
-      const nx = exercises[i + 1];
-      cues.push({ t: +(e.start + each - 6).toFixed(2), kind: 'next', text: `Next: ${nx.name}`, sub: '', say: `Next up, ${nx.name}.` });
-    }
-  });
-  if (dur >= 30 && !gentle) {
-    const say = cfg.intensity === 'high' || cfg.intensity === 'extreme' ? 'Last ten seconds. Finish strong!' : 'Ten seconds.';
-    // avoid collisions with a "next" cue at the same moment
-    if (!cues.some((c) => Math.abs(c.t - (dur - 10)) < 3)) cues.push({ t: dur - 10, kind: 'time', text: '10 seconds', sub: '', say });
-  }
-  cues.sort((a, b) => a.t - b.t);
-  void rate;
+  const exercises = chosen.map((e, i) => ({ name: e.name, cue: e.cue, sided: e.sided, start: +(i * each).toFixed(2), dur: +each.toFixed(2), pace }));
+  const cues = exerciseCues(ctx, exercises, { dur, gentle, intro: `Round ${round.number}. ${round.title}. ` });
   return { cues, exercises };
 }
 

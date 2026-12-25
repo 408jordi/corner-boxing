@@ -1,7 +1,7 @@
 // Local persistence (localStorage) for settings, last config and workout history, plus stats.
 import { DEFAULT_CONFIG } from './data.js';
 
-const KEYS = { settings: 'corner.settings.v1', history: 'corner.history.v1', config: 'corner.config.v1' };
+const KEYS = { settings: 'corner.settings.v1', history: 'corner.history.v1', config: 'corner.config.v1', presets: 'corner.presets.v1', recent: 'corner.recent.v1' };
 
 export const DEFAULT_SETTINGS = {
   voice: true, voiceVolume: 1, voiceRate: 1.05, voiceURI: '',
@@ -25,6 +25,12 @@ export const store = {
   saveSettings: (s) => write(KEYS.settings, s),
   getConfig: () => ({ ...DEFAULT_CONFIG, ...read(KEYS.config, {}) }),
   saveConfig: (c) => write(KEYS.config, c),
+  // Changes made to a structured preset, by preset id (only what differs from its defaults needs to exist).
+  getPreset: (id) => read(KEYS.presets, {})[id] || {},
+  savePreset(id, cfg) { return write(KEYS.presets, { ...read(KEYS.presets, {}), [id]: cfg }); },
+  // What the last two workouts used, so the next one is different.
+  getRecent: () => read(KEYS.recent, []),
+  addRecent(used) { write(KEYS.recent, [used, ...read(KEYS.recent, [])].slice(0, 2)); },
   getHistory: () => read(KEYS.history, []),
   saveHistory: (h) => write(KEYS.history, h),
   addWorkout(rec) {
@@ -40,7 +46,7 @@ export const store = {
   },
   deleteWorkout(id) { this.saveHistory(this.getHistory().filter((x) => x.id !== id)); },
   exportAll() {
-    return JSON.stringify({ app: 'corner', version: 1, exportedAt: new Date().toISOString(), settings: this.getSettings(), config: this.getConfig(), history: this.getHistory() }, null, 2);
+    return JSON.stringify({ app: 'corner', version: 1, exportedAt: new Date().toISOString(), settings: this.getSettings(), config: this.getConfig(), presets: read(KEYS.presets, {}), history: this.getHistory() }, null, 2);
   },
   importAll(json) {
     const d = JSON.parse(json);
@@ -50,6 +56,7 @@ export const store = {
     const merged = [...existing, ...d.history.filter((x) => !ids.has(x.id))].sort((a, b) => b.date - a.date);
     this.saveHistory(merged);
     if (d.settings) this.saveSettings({ ...DEFAULT_SETTINGS, ...d.settings });
+    if (d.presets) write(KEYS.presets, { ...read(KEYS.presets, {}), ...d.presets });
     return merged.length - existing.length;
   },
   clearHistory() { this.saveHistory([]); },
