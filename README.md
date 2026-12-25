@@ -34,6 +34,14 @@ Keep the link private if you don't want others using it (your workout data never
 Switches on the card: 60/75/90 minutes, go easy on my left arm. **More options** has level, stance, round and rest length, and water breaks. The blocks always add up to the time picked.
 During a workout: pause, skip, swap (a new combo or a similar exercise). The left arm switch is also in the speaker menu, and changes the rest of the workout.
 
+## Build your own (v2.3)
+- **Quick setup** (first open, four short screens, Skip on each): goal, time and level, writing hand, areas to go easy on. It makes one workout and puts it on Home. Run it again from Settings.
+- **Workouts tab**: your workouts, ready-made ones (Jordi, Beginner 20, Fat burn, Boxing skills, Quiet 25, No equipment strength, Core 15), quick formats, and **Build a workout**. The older builder is at the bottom, under "Mix by category".
+- **Builder**: add, reorder, remove and time the blocks (`BLOCK_KINDS` in `js/data.js`). Rounds, rest type, water breaks, intensity, combos, quiet and small space are under **More options**, all with defaults. A saved workout is `{name, blocks: [{k, min}], config}`.
+- **Tell me what you want to do**: talk or type, e.g. "30 minutes, no jumping". Rules in `js/ask.js`, no AI service and no cost. Speech to text is the browser's own and may use the internet.
+- **My exercises and combos**: your own moves with a note and a link, plus "always include" and "never show".
+- **Go easy on**: left or right arm, shoulder, wrist, back, knee, ankle. It applies to every workout until switched off.
+
 ## Five extras (v2.2)
 - **Rate each workout, 0 to 10**: 0 to 4 makes the next one a bit harder, 5 to 7 keeps it, 8 to 10 makes it a bit easier. Five steps in total, also in Settings → Difficulty. A workout you end early never makes the next one harder.
 - **Weekly goal**: days trained this week against your goal (5 by default), and goal weeks in a row. Any days count.
@@ -45,7 +53,7 @@ During a workout: pause, skip, swap (a new combo or a similar exercise). The lef
 All in `js/data.js`, no other code needed: exercises go in `EXERCISES` with tags, equipment in `GEAR` (hidden until its id is in `ALLOWED_GEAR`, which is empty: the whole app is no-equipment for now), areas to go easy on in `EASY_AREAS`, combos in `COMBO_LIBRARY`, and new presets (an ordered list of blocks) in `STRUCTURED_PRESETS`. `js/structure.js` fills them in.
 
 ## Weekly plan (Home tab)
-Mon to Fri, 35–40 min each, built for weekday evenings after work. Tap a day to load it, then Start. Combos and exercises are generated fresh each time; your Experience level from the Train tab is kept.
+Mon to Fri, 35–40 min each, built for weekday evenings after work. Tap a day to load it, then Start. Combos and exercises are generated fresh each time; your Experience level from the older builder is kept.
 - Mon: Footwork + Conditioning (moderate)
 - Tue: Shadowboxing + Strength (high)
 - Wed: Defense + Core (moderate)
@@ -58,7 +66,7 @@ Fixed routines with timed holds, spoken cues, "switch sides" calls and a heads-u
 - Fighter Mobility, about 18 min: neck, shoulders, spine, hips, legs, breathing.
 - Sore Feet Recovery, about 11 min: ankle circles, ankle alphabet, toe curls, arch massage, plantar stretch, calf and shin stretches, legs up the wall.
 
-## Combo modes (Train tab → Shadowboxing combos)
+## Combo modes (Workouts tab → Mix by category → Shadowboxing combos)
 - **Mix it up**: a new combo on every call (the original behaviour).
 - **Same combo**: each shadowboxing round drills one combo for the whole round, a different one each round.
 - **My combos**: type your own list, e.g. `1-2-3, 1-1-2, 1-2 slip 2`. Each round drills the next one. Use 1-6, add `b` for body (`2b`), plus slip, roll, duck, block, parry, catch, pull.
@@ -71,4 +79,4 @@ Fixed routines with timed holds, spoken cues, "switch sides" calls and a heads-u
 - Updates: the app now checks for a new version every time it opens and reloads itself (never during a workout).
 
 ## Files
-index.html · css/app.css · js/ (app, plan, structure, course, generator, engine, audio, storage, data, technique, videos) · sw.js (offline) · manifest.webmanifest · icons/
+index.html · css/app.css · js/ (app, plan, structure, workouts, ask, course, generator, engine, audio, storage, data, technique, videos) · sw.js (offline) · manifest.webmanifest · icons/

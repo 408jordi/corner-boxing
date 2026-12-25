@@ -1,7 +1,7 @@
 // Local persistence (localStorage) for settings, last config and workout history, plus stats.
 import { DEFAULT_CONFIG, CATEGORIES } from './data.js';
 
-const KEYS = { settings: 'corner.settings.v1', history: 'corner.history.v1', config: 'corner.config.v1', presets: 'corner.presets.v1', recent: 'corner.recent.v1', course: 'corner.course.v1' };
+const KEYS = { settings: 'corner.settings.v1', history: 'corner.history.v1', config: 'corner.config.v1', presets: 'corner.presets.v1', recent: 'corner.recent.v1', course: 'corner.course.v1', mine: 'corner.mine.v1' };
 
 export const DEFAULT_SETTINGS = {
   voice: true, voiceVolume: 1, voiceRate: 1.05, voiceURI: '',
@@ -10,8 +10,13 @@ export const DEFAULT_SETTINGS = {
   videoCoach: true, customVideos: {}, ytClips: true,
   weekGoal: 5, // days a week; matches the Monday to Friday plan
   adjust: 0, // -2 easier to +2 harder, moved by workout ratings
+  homePreset: 'jordi', easy: [], small: false, always: [], never: [], goal: '', level: '',
+  callStyle: 'number', callGap: 1,
   quiet: false, stance: '', // '' = not chosen yet, treated as orthodox
 };
+
+// True on a device that has never used the app, so it can offer the quick setup.
+export const isNewHere = () => { try { return !Object.values(KEYS).some((k) => localStorage.getItem(k)); } catch { return false; } };
 
 function read(key, fallback) {
   try {
@@ -25,6 +30,7 @@ function write(key, value) {
 
 export const store = {
   getSettings: () => ({ ...DEFAULT_SETTINGS, ...read(KEYS.settings, {}) }),
+  hasSetting: (k) => k in read(KEYS.settings, {}),
   saveSettings: (s) => write(KEYS.settings, s),
   getConfig() {
     const c = { ...DEFAULT_CONFIG, ...read(KEYS.config, {}) };
@@ -36,6 +42,10 @@ export const store = {
   // Changes made to a structured preset, by preset id (only what differs from its defaults needs to exist).
   getPreset: (id) => read(KEYS.presets, {})[id] || {},
   savePreset(id, cfg) { return write(KEYS.presets, { ...read(KEYS.presets, {}), [id]: cfg }); },
+  dropPreset(id) { const p = read(KEYS.presets, {}); delete p[id]; write(KEYS.presets, p); },
+  // The person's own workouts ({ id, name, blocks, config }), exercises and combos.
+  getMine: () => ({ workouts: [], exercises: [], combos: [], ...read(KEYS.mine, {}) }),
+  saveMine(patch) { return write(KEYS.mine, { ...this.getMine(), ...patch }); },
   // Finished lessons of the beginner course, by id.
   getCourse: () => read(KEYS.course, []),
   finishLesson(id) { write(KEYS.course, [...new Set([...this.getCourse(), id])]); },
@@ -57,7 +67,7 @@ export const store = {
   },
   deleteWorkout(id) { this.saveHistory(this.getHistory().filter((x) => x.id !== id)); },
   exportAll() {
-    return JSON.stringify({ app: 'corner', version: 1, exportedAt: new Date().toISOString(), settings: this.getSettings(), config: this.getConfig(), presets: read(KEYS.presets, {}), course: this.getCourse(), history: this.getHistory() }, null, 2);
+    return JSON.stringify({ app: 'corner', version: 1, exportedAt: new Date().toISOString(), settings: this.getSettings(), config: this.getConfig(), presets: read(KEYS.presets, {}), course: this.getCourse(), mine: this.getMine(), history: this.getHistory() }, null, 2);
   },
   importAll(json) {
     const d = JSON.parse(json);
@@ -69,6 +79,11 @@ export const store = {
     if (d.settings) this.saveSettings({ ...DEFAULT_SETTINGS, ...d.settings });
     if (Array.isArray(d.course)) d.course.forEach((id) => this.finishLesson(id));
     if (d.presets) write(KEYS.presets, { ...read(KEYS.presets, {}), ...d.presets });
+    if (d.mine) {
+      const mine = this.getMine();
+      const join = (key, id) => { const old = mine[key]; return [...old, ...(d.mine[key] || []).filter((x) => !old.some((o) => id(o) === id(x)))]; };
+      this.saveMine({ workouts: join('workouts', (x) => x.id), exercises: join('exercises', (x) => x.name), combos: join('combos', (x) => x) });
+    }
     return merged.length - existing.length;
   },
   clearHistory() { this.saveHistory([]); },
