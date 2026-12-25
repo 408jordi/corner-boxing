@@ -31,29 +31,29 @@ Keep the link private if you don't want others using it (your workout data never
 3. 11 shadowboxing rounds (3:00, one combo per round) with a 1:00 active rest after each, and a 1:00 water break every 4 rounds. Light at first, then moderate, then high.
 4. Cooldown, 5 min
 
-Switches on the card: 60/75/90 minutes, go easy on my left arm, heavy bag, pool noodle. **More options** has level, stance, round and rest length, and water breaks. The blocks always add up to the time picked.
+Switches on the card: 60/75/90 minutes, go easy on my left arm. **More options** has level, stance, round and rest length, and water breaks. The blocks always add up to the time picked.
 During a workout: pause, skip, swap (a new combo or a similar exercise). The left arm switch is also in the speaker menu, and changes the rest of the workout.
 
 ### Adding things later
-All in `js/data.js`, no other code needed: exercises go in `EXERCISES` with tags, equipment in `GEAR`, areas to go easy on in `EASY_AREAS`, combos in `COMBO_LIBRARY`, and new presets (an ordered list of blocks) in `STRUCTURED_PRESETS`. `js/structure.js` fills them in.
+All in `js/data.js`, no other code needed: exercises go in `EXERCISES` with tags, equipment in `GEAR` (hidden until its id is in `ALLOWED_GEAR`, which is empty: the whole app is no-equipment for now), areas to go easy on in `EASY_AREAS`, combos in `COMBO_LIBRARY`, and new presets (an ordered list of blocks) in `STRUCTURED_PRESETS`. `js/structure.js` fills them in.
 
 ## Weekly plan (Home tab)
 Mon to Fri, 35–40 min each, built for weekday evenings after work. Tap a day to load it, then Start. Combos and exercises are generated fresh each time; your Experience level from the Train tab is kept.
 - Mon: Footwork + Conditioning (moderate)
-- Tue: Heavy bag + Strength (high)
+- Tue: Shadowboxing + Strength (high)
 - Wed: Defense + Core (moderate)
 - Thu: Mobility + Recovery (guided stretch, or Sore Feet Recovery)
-- Fri: Shadow combos + Bag finisher (high)
+- Fri: Shadow combos + Conditioning finisher (high)
 Finished days get a check mark for the current week. Sat and Sun are off or make-up days.
 
 ## Guided stretch routines (Home tab)
 Fixed routines with timed holds, spoken cues, "switch sides" calls and a heads-up before each next stretch.
 - Fighter Mobility, about 18 min: neck, shoulders, spine, hips, legs, breathing.
-- Sore Feet Recovery, about 11 min: ankle circles, ankle alphabet, toe curls, arch roll (tennis ball or frozen bottle), plantar stretch, calf and shin stretches, legs up the wall.
+- Sore Feet Recovery, about 11 min: ankle circles, ankle alphabet, toe curls, arch massage, plantar stretch, calf and shin stretches, legs up the wall.
 
-## Combo modes (Train tab → Shadow & bag combos)
+## Combo modes (Train tab → Shadowboxing combos)
 - **Mix it up**: a new combo on every call (the original behaviour).
-- **Same combo**: each shadow or heavy bag round drills one combo for the whole round, a different one each round.
+- **Same combo**: each shadowboxing round drills one combo for the whole round, a different one each round.
 - **My combos**: type your own list, e.g. `1-2-3, 1-1-2, 1-2 slip 2`. Each round drills the next one. Use 1-6, add `b` for body (`2b`), plus slip, roll, duck, block, parry, catch, pull.
 
 ## Combo clips

@@ -1,6 +1,6 @@
 // Structured presets: the person sets the structure (blocks, times, switches) and this fills in the
 // actual workout. Everything it can pick lives in data.js, so new exercises, gear or combos need no code here.
-import { EXERCISES, SLOTS, EASY_AREAS, STRUCTURED_PRESETS, PUNCHES, DEFENSE, COMBO_LIBRARY, MOTIVATION, LEVELS } from './data.js';
+import { EXERCISES, SLOTS, EASY_AREAS, STRUCTURED_PRESETS, PUNCHES, DEFENSE, COMBO_LIBRARY, MOTIVATION, LEVELS, ALLOWED_GEAR } from './data.js';
 import { INTENSITY, mulberry32, makeBag, parseCombo, describeItems, buildCombatRound, exerciseCues } from './generator.js';
 
 const HEAT = { light: 1, moderate: 2, high: 3, extreme: 3 };
@@ -8,7 +8,8 @@ const HEAT = { light: 1, moderate: 2, high: 3, extreme: 3 };
 const COMBO_LEN = { light: [2, 3], moderate: [2, 4], high: [3, 6], extreme: [3, 6] };
 
 export function presetConfig(id, saved = {}) {
-  return { ...STRUCTURED_PRESETS[id].config, ...saved };
+  const c = { ...STRUCTURED_PRESETS[id].config, ...saved };
+  return { ...c, gear: c.gear.filter((g) => ALLOWED_GEAR.includes(g)) };
 }
 
 const roundsTime = (n, c) => n * c.roundSec + (n - 1) * c.restSec + (c.water ? Math.floor((n - 1) / c.waterEvery) * c.waterSec : 0);

@@ -39,7 +39,7 @@ export const ROUTINES = {
   },
   feet: {
     id: 'feet', name: 'Sore Feet Recovery', short: 'Feet, calves, shins', category: 'recovery',
-    blurb: 'After a long walk or long day on your feet. Mostly seated. Grab a tennis ball or a frozen water bottle if you have one.',
+    blurb: 'After a long walk or long day on your feet. Mostly seated.',
     blocks: [
       { title: 'Feet & ankles', focus: 'Seated', steps: [
         s('Ankle circles', 60, 'Sit down, lift one foot, draw slow circles both directions.', true),
@@ -47,7 +47,7 @@ export const ROUTINES = {
         s('Toe curls and spreads', 45, 'Both feet. Curl the toes hard, then spread them wide.'),
       ] },
       { title: 'Arch release', focus: 'Seated', steps: [
-        s('Arch roll', 90, 'Roll a ball or frozen bottle under the arch. Firm pressure, never sharp pain.', true),
+        s('Arch massage', 90, 'Foot over the knee. Press your thumbs along the arch. Firm pressure, never sharp pain.', true),
         s('Seated plantar stretch', 60, 'Foot over the knee, pull the toes back toward the shin and hold.', true),
       ] },
       { title: 'Calves & shins', focus: 'Standing, then kneeling', steps: [
@@ -113,14 +113,14 @@ export function buildRoutine(id, level = 'beginner') {
 export const WEEK_PLAN = [
   { id: 'mon', day: 'Mon', dow: 1, title: 'Footwork + Conditioning', why: 'Start the week moving well, then build the gas tank.',
     config: { totalMin: 35, intensity: 'moderate', roundSec: 180, restSec: 60, categories: ['footwork', 'conditioning'], warmup: true } },
-  { id: 'tue', day: 'Tue', dow: 2, title: 'Heavy bag + Strength', why: 'Power on the bag, then legs, push and core.',
-    config: { totalMin: 40, intensity: 'high', roundSec: 180, restSec: 60, categories: ['bag', 'strength'], warmup: true } },
+  { id: 'tue', day: 'Tue', dow: 2, title: 'Shadowboxing + Strength', why: 'Sharp combinations, then legs, push and core.',
+    config: { totalMin: 40, intensity: 'high', roundSec: 180, restSec: 60, categories: ['shadow', 'strength'], warmup: true } },
   { id: 'wed', day: 'Wed', dow: 3, title: 'Defense + Core', why: 'Slips, rolls and counters, then core work.',
     config: { totalMin: 35, intensity: 'moderate', roundSec: 180, restSec: 60, categories: ['defense', 'calisthenics'], warmup: true } },
   { id: 'thu', day: 'Thu', dow: 4, title: 'Mobility + Recovery', why: 'Stretch and recover. Feet hurting? Pick Sore Feet Recovery.',
     routine: 'mobility', alt: 'feet' },
-  { id: 'fri', day: 'Fri', dow: 5, title: 'Shadow combos + Bag finisher', why: 'Sharp combinations, then empty the tank on the bag.',
-    config: { totalMin: 40, intensity: 'high', roundSec: 180, restSec: 60, categories: ['shadow', 'bag'], warmup: true } },
+  { id: 'fri', day: 'Fri', dow: 5, title: 'Shadow combos + Conditioning finisher', why: 'Sharp combinations, then empty the tank.',
+    config: { totalMin: 40, intensity: 'high', roundSec: 180, restSec: 60, categories: ['shadow', 'conditioning'], warmup: true } },
 ];
 
 export function planMinutes(d) {

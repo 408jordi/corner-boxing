@@ -2,10 +2,10 @@
 import { CLASSIC_COMBOS, PUNCHES, DEFENSE, MOVES, EXERCISES, CATEGORY_BY_ID } from './data.js';
 
 const PUNCH_TIPS = {
-  1: ['Snap it straight out from the guard, no wind-up.', 'Turn the fist over so the palm faces down at impact.', 'Raise the lead shoulder to cover your chin.', 'Rear glove stays glued to the cheek.', 'Return along the same line, faster than it went out.'],
+  1: ['Snap it straight out from the guard, no wind-up.', 'Turn the fist over so the palm faces down at impact.', 'Raise the lead shoulder to cover your chin.', 'Rear hand stays glued to the cheek.', 'Return along the same line, faster than it went out.'],
   2: ['Drive off the rear foot and turn the heel out.', 'Rotate the hips and shoulders through the target.', 'Extend fully, palm down, chin behind the shoulder.', 'Lead hand comes back to protect the face.', 'Bring it straight back to the guard.'],
   3: ['Turn on the ball of the lead foot.', 'Elbow lifts to shoulder height, arm bent about 90 degrees.', 'The power comes from the hip rotation, not the arm.', 'Keep the rear hand high on the chin.', 'Stop at the centre line, then return to guard.'],
-  4: ['Shift weight onto the lead leg as the hips turn.', 'Rear heel comes up and turns out.', 'Elbow up, forearm level, fist in line with the jaw.', 'Lead glove stays home to block the counter.', 'Short arc, do not loop it wide.'],
+  4: ['Shift weight onto the lead leg as the hips turn.', 'Rear heel comes up and turns out.', 'Elbow up, forearm level, fist in line with the jaw.', 'Lead hand stays home to block the counter.', 'Short arc, do not loop it wide.'],
   5: ['Dip slightly onto the lead side to load it.', 'Drive up from the legs, palm facing you.', 'Keep the elbow in front of the body.', 'Stay compact: the fist travels up, not out.', 'Right hand stays on the chin.'],
   6: ['Small dip, then drive the rear hip forward.', 'Rear heel turns out as the punch rises.', 'Palm faces you, elbow tucked.', 'Aim for the chin or solar plexus.', 'Snap back to guard immediately.'],
 };
@@ -17,9 +17,9 @@ const DEF_TIPS = {
   rollroll: ['Roll under one side, then the other.', 'Legs do the work, not the back.', 'Finish balanced and in your stance.'],
   duck: ['Drop straight down by bending the knees.', 'Back stays mostly upright, eyes up.', 'Hands stay high, come straight back up.'],
   pull: ['Shift the weight to the back foot.', 'Lean the upper body back just out of range.', 'Keep the chin down and hands up.', 'Come forward with a counter.'],
-  block: ['Bring the glove tight to the side of the head.', 'Elbow down to cover the ribs.', 'Tuck the chin and absorb with the legs.'],
+  block: ['Bring the hand tight to the side of the head.', 'Elbow down to cover the ribs.', 'Tuck the chin and absorb with the legs.'],
   parry: ['A small slap with the rear hand to redirect the jab.', 'Don’t reach, let the punch come to you.', 'Return the hand to the chin straight away.'],
-  catch: ['Open the rear glove in front of the face.', 'Absorb the jab and stay balanced.', 'Return fire with your own jab or cross.'],
+  catch: ['Open the rear hand in front of the face.', 'Absorb the jab and stay balanced.', 'Return fire with your own jab or cross.'],
 };
 const MOVE_TIPS = {
   'Step in': ['Lead foot steps first, rear foot follows the same distance.', 'Keep the stance width the same.', 'Never cross your feet.'],
@@ -69,7 +69,7 @@ export function techniqueLibrary() {
     for (const e of list) {
       if (seen.has(e.name) || e.oneArm) continue; seen.add(e.name);
       const catName = cat === 'warmup' ? 'Warm-up' : cat === 'cooldown' ? 'Cool-down' : CATEGORY_BY_ID[cat]?.short || EXTRA_CATS[cat] || cat;
-      exercises.push({ id: `e-${e.name}`, label: catName.slice(0, 3).toUpperCase(), small: true, name: e.name, sub: catName + (e.gear?.includes('weights') ? ' · weights' : ''), exercise: e.name, tips: [e.cue], say: `${e.name}. ${e.cue}` });
+      exercises.push({ id: `e-${e.name}`, label: catName.slice(0, 3).toUpperCase(), small: true, name: e.name, sub: catName + (e.gear?.includes('weights') ? ' · weights' : ''), exercise: e.clipKey || e.name, tips: [e.cue], say: `${e.name}. ${e.cue}` });
     }
   }
   return [

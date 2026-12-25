@@ -370,7 +370,7 @@ function renderTrain(v) {
         <div class="chips" data-key="roundSec">${ROUND_OPTS.map((x) => `<button class="chip" data-v="${x}" aria-pressed="${c.roundSec === x}">${fmtLen(x)}</button>`).join('')}</div></div>
       <div class="field"><div class="label">Rest <output>${fmtLen(c.restSec)}</output></div>
         <div class="chips" data-key="restSec">${REST_OPTS.map((x) => `<button class="chip" data-v="${x}" aria-pressed="${c.restSec === x}">${fmtLen(x)}</button>`).join('')}</div></div>
-      <div class="field"><div class="label">Shadow &amp; bag combos</div>
+      <div class="field"><div class="label">Shadowboxing combos</div>
         <div class="seg" data-key="comboMode" id="f-cmode">${COMBO_MODES.map(([k, l]) => `<button data-v="${k}" aria-pressed="${(c.comboMode || 'mix') === k}">${l}</button>`).join('')}</div>
         <div class="hint" id="f-cmode-hint">${esc(COMBO_HINT[c.comboMode || 'mix'])}</div>
         <textarea id="f-mine" placeholder="1-2-3, 1-1-2, 1-2 slip 2" aria-label="Your combos" ${c.comboMode === 'mine' ? '' : 'hidden'} style="min-height:72px;margin-top:8px">${esc(c.myCombos || '')}</textarea></div>
@@ -721,7 +721,7 @@ function openVolumeSheet() {
   const easyNow = W?.preset ? getPresetCfg(W.preset).easy : [];
   sheet(`<h2>Sound &amp; coach</h2>
     ${areas.map((a) => `<div class="toggle-row"><div><div class="t">${esc(a.name)}</div><div class="d">Changes the rest of this workout. Stop if it still hurts.</div></div><label class="switch"><input type="checkbox" data-area="${a.id}" aria-label="${esc(a.name)}" ${easyNow.includes(a.id) ? 'checked' : ''}><span></span></label></div>`).join('')}
-    <div class="toggle-row"><div><div class="t">Pro videos</div><div class="d">Shows a pro breaking down the combos during shadow, bag, defense and footwork rounds</div></div><label class="switch"><input type="checkbox" id="svis" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
+    <div class="toggle-row"><div><div class="t">Pro videos</div><div class="d">Shows a pro breaking down the combos during shadow, defense and footwork rounds</div></div><label class="switch"><input type="checkbox" id="svis" ${s.videoCoach ? 'checked' : ''}><span></span></label></div>
     <div class="field"><label>Voice coach <output id="ov">${Math.round(s.voiceVolume * 100)}%</output></label><input type="range" id="sv" min="0" max="1" step="0.05" value="${s.voiceVolume}"></div>
     <div class="field"><label>Bells &amp; beeps <output id="os">${Math.round(s.soundVolume * 100)}%</output></label><input type="range" id="ss" min="0" max="1" step="0.05" value="${s.soundVolume}"></div>
     <p class="hint">On iPhone, the ringer switch and the side volume buttons also control the overall level.</p>
@@ -1039,7 +1039,6 @@ function renderSettings(v) {
       <h2>Workout</h2>
       <div class="field"><div class="label">Get-ready countdown</div><div class="chips" id="s-prep">${[5, 10, 15, 20].map((x) => `<button class="chip" data-v="${x}" aria-pressed="${s.prepSec === x}">${x}s</button>`).join('')}</div></div>
       <div class="toggle-row" style="margin-top:10px"><div><div class="t">Keep screen awake</div><div class="d">${wlSupported ? 'Supported on this device' : 'Not supported here. Set Auto-Lock to Never during workouts.'}</div></div><label class="switch"><input type="checkbox" data-s="wakeLock" ${s.wakeLock ? 'checked' : ''}><span></span></label></div>
-      <div class="toggle-row"><div><div class="t">I have dumbbells / kettlebell</div><div class="d">Adds weighted moves to strength rounds</div></div><label class="switch"><input type="checkbox" data-s="equipment" ${s.equipment ? 'checked' : ''}><span></span></label></div>
       <div class="toggle-row"><div><div class="t">Vibration</div><div class="d">Buzz on round start and end (Android)</div></div><label class="switch"><input type="checkbox" data-s="vibrate" ${s.vibrate ? 'checked' : ''}><span></span></label></div>
     </div>
     <div class="section card">
@@ -1049,7 +1048,7 @@ function renderSettings(v) {
       <button class="btn btn-block btn-ghost btn-danger" id="d-clear" style="margin-top:10px">Clear history</button>
       <button class="btn btn-block btn-ghost" id="d-reset" style="margin-top:4px">Reset settings</button>
     </div>
-    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v2.0<br>Works offline once installed.</p>
+    <p class="hint" style="text-align:center;margin-top:24px">Corner · Boxing coach · v2.1<br>Works offline once installed.</p>
   `;
   // voices
   const sel = $('#s-voice');

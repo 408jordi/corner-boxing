@@ -1,12 +1,12 @@
 // Local persistence (localStorage) for settings, last config and workout history, plus stats.
-import { DEFAULT_CONFIG } from './data.js';
+import { DEFAULT_CONFIG, CATEGORIES } from './data.js';
 
 const KEYS = { settings: 'corner.settings.v1', history: 'corner.history.v1', config: 'corner.config.v1', presets: 'corner.presets.v1', recent: 'corner.recent.v1' };
 
 export const DEFAULT_SETTINGS = {
   voice: true, voiceVolume: 1, voiceRate: 1.05, voiceURI: '',
   soundVolume: 0.8, clapper: true, motivation: 'normal', prepSec: 10,
-  wakeLock: true, equipment: false, vibrate: true,
+  wakeLock: true, vibrate: true,
   videoCoach: true, customVideos: {}, ytClips: true,
 };
 
@@ -23,7 +23,12 @@ function write(key, value) {
 export const store = {
   getSettings: () => ({ ...DEFAULT_SETTINGS, ...read(KEYS.settings, {}) }),
   saveSettings: (s) => write(KEYS.settings, s),
-  getConfig: () => ({ ...DEFAULT_CONFIG, ...read(KEYS.config, {}) }),
+  getConfig() {
+    const c = { ...DEFAULT_CONFIG, ...read(KEYS.config, {}) };
+    // a saved setup can hold a category that is no longer offered (heavy bag)
+    const cats = c.categories.filter((id) => CATEGORIES.some((x) => x.id === id));
+    return { ...c, categories: cats.length || !c.categories.length ? cats : ['shadow'] };
+  },
   saveConfig: (c) => write(KEYS.config, c),
   // Changes made to a structured preset, by preset id (only what differs from its defaults needs to exist).
   getPreset: (id) => read(KEYS.presets, {})[id] || {},
